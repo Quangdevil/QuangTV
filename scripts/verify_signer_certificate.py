@@ -12,7 +12,7 @@ def verify(text, expected):
         raise ValueError('Release APK must have exactly one signer')
     # Android build-tools changed the label from Signer #1 to V2 Signer.
     certificates = set(re.findall(
-        r'^(?:Signer #\d+|V[\d.]+ Signer): certificate SHA-256 digest: ([0-9a-fA-F]{64})$',
+        r'^(?:Signer #\d+|V[\d.]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$',
         text, re.MULTILINE))
     if {value.lower() for value in certificates} != {expected}:
         raise ValueError('APK signing certificate does not match the permanent keystore')

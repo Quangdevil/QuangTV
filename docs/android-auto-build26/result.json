@@ -1,0 +1,31 @@
+{
+  "build": 26,
+  "ci_run": 47109782611,
+  "apk_sha256": "d24ccd7b22474be55a00acde4c6b04b95beaa190ea3343f9c9420e32b0da4e1b",
+  "bytes": 122723374,
+  "installer": "com.android.vending",
+  "initiator": "com.google.android.packageinstaller",
+  "kingInstaller": "2.5 Classic (root=false, shizuku=false)",
+  "idle_before": {
+    "play_without_source": 3,
+    "notifications": 1
+  },
+  "idle_after": {
+    "connect": 0,
+    "play_without_source": 0,
+    "pause": 0,
+    "stop": 0,
+    "notifications": 0
+  },
+  "consumer_model_dhu": true,
+  "video_mean_rgb_delta": 64.15731045751635,
+  "video_roi": [
+    400,
+    180,
+    1000,
+    520
+  ],
+  "motion_blocked_verified": true,
+  "physical_samsung_or_car_verified": false,
+  "audio_listened": false
+}
