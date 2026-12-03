@@ -1,5 +1,7 @@
 from pathlib import Path
 import shutil
+shutil.copyfile('overrides/background_audio_service.dart', 'upstream/flutter_app/lib/services/background_audio_service.dart')
+shutil.copyfile('tests/background_audio_lifecycle_test.dart', 'upstream/flutter_app/test/background_audio_lifecycle_test.dart')
 shutil.copyfile('overrides/quang_discover_screen.dart', 'upstream/flutter_app/lib/screens/quang_discover_screen.dart')
 shutil.copyfile('overrides/quang_may_shell.dart', 'upstream/flutter_app/lib/screens/quang_may_shell.dart')
 for module in ['quang_native_browser.dart','quang_native_tube.dart','quang_social_downloads.dart']:
