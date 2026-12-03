@@ -202,11 +202,19 @@ object QuangUpdateManager {
     @Synchronized fun install(context: Context) {
         val c = context.applicationContext
         check(status(c)["phase"] == "ready" && apk(c).isFile) { "APK chưa sẵn sàng" }
+        verifyArchive(c, apk(c))
         val uri = FileProvider.getUriForFile(c, "${c.packageName}.updateprovider", apk(c))
-        c.startActivity(Intent(Intent.ACTION_VIEW).apply {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+        }
+        if (c.packageName == "com.quangduren.quangtv.autopreview2") {
+            intent.setPackage("com.example.kinginstaller")
+            check(intent.resolveActivity(c.packageManager) != null) {
+                "Preview Android Auto cần KingInstaller. Cài bản chính thức từ github.com/fcaronte/KingInstaller/releases rồi bấm lại; APK đã tải vẫn được giữ."
+            }
+        }
+        c.startActivity(intent)
         // Keep ready state and APK if Android's installer is dismissed or permission is requested.
     }
 }

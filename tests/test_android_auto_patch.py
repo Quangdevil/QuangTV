@@ -51,6 +51,7 @@ class AutoPatchTest(unittest.TestCase):
             self.assertIsNone(diagnostics.find('intent-filter'))
             self.assertEqual('video', application.get(A + 'appCategory'))
             self.assertIn('android.intent.category.CAR_LAUNCHER', manifest.read_text())
+            self.assertIn('com.example.kinginstaller', manifest.read_text())
             self.assertIn('org.mozilla.geckoview:geckoview:159.0.20261022150525', (app / 'build.gradle').read_text())
             self.assertTrue((app / 'src/main/assets/may_gecko/background.js').is_file())
             descriptor = ET.parse(app / 'src/main/res/xml/quangtv_automotive_app.xml').getroot()

@@ -1,3 +1,5 @@
+Latest follow-up: [build 26 lifecycle, installer, video and OTA report](android-auto-build26.md).
+
 # Build 24: audio repair and video admission
 
 Source `f2398cbc835a804a148c1b2719dd6598edf3f767`; [successful CI](https://github.com/Quangdevil/QuangTV/actions/runs/41386374569). Exact arm64 APK SHA256: `13d17d9c8219e951b7017ef9740980f1f900bc71749908d7fd06abba81132e17` (122718522 bytes).

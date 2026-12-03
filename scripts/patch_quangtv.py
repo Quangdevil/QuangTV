@@ -1,5 +1,7 @@
 from pathlib import Path
 import shutil
+shutil.copyfile('overrides/background_audio_service.dart', 'upstream/flutter_app/lib/services/background_audio_service.dart')
+shutil.copyfile('tests/background_audio_lifecycle_test.dart', 'upstream/flutter_app/test/background_audio_lifecycle_test.dart')
 shutil.copyfile('overrides/quang_auto_channels.dart', 'upstream/flutter_app/lib/screens/quang_auto_channels.dart')
 shutil.copyfile('tests/quang_auto_channels_test.dart', 'upstream/flutter_app/test/quang_auto_channels_test.dart')
 shutil.copyfile('overrides/quang_discover_screen.dart', 'upstream/flutter_app/lib/screens/quang_discover_screen.dart')
