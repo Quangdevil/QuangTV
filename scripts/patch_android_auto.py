@@ -90,8 +90,15 @@ def patch(app=APP):
     if 'android:appCategory=' not in text:
         text = text.replace('<application', '<application android:appCategory="video"', 1)
     text = re.sub(r'(<service\b[^>]*android:name="com\.ryanheise\.audioservice\.AudioService")(?![^>]*android:label)', r'\1 android:label="QuangTV · Âm thanh"', text)
+    if '<queries>' not in text:
+        text = text.replace('</manifest>', '<queries></queries></manifest>')
     if 'package android:name="com.google.android.projection.gearhead"' not in text and '<queries>' in text:
         text = text.replace('<queries>', '<queries><package android:name="com.google.android.projection.gearhead" />', 1)
+    if 'package android:name="com.example.kinginstaller"' not in text:
+        if '<queries>' in text:
+            text = text.replace('<queries>', '<queries><package android:name="com.example.kinginstaller" />', 1)
+        else:
+            text = text.replace('</manifest>', '<queries><package android:name="com.example.kinginstaller" /></queries></manifest>')
     ET.fromstring(text)
     manifest.write_text(text)
     assets = app / 'src/main/assets/may_gecko'
@@ -122,7 +129,7 @@ def patch(app=APP):
         shutil.copyfile(ROOT / 'tests/quang_auto_media_test.dart', tests / 'quang_auto_media_test.dart')
         content = handler.read_text()
         if '// QuangTV Auto media browser' not in content:
-            content = "import 'dart:async';\nimport 'quang_auto_media.dart';\n" + content
+            content = "import 'quang_auto_media.dart';\n" + content
             content = content.replace('  VideoPlayerController? _videoController;', AUDIO_BROWSER + '\n  VideoPlayerController? _videoController;', 1)
             # Upstream's write-only URL field is unused; keep this handler clean
             # under the expanded analyzer gate without suppressing diagnostics.
@@ -194,11 +201,11 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
   @override
   Future<void> playFromMediaId(String mediaId, [Map<String, dynamic>? extras]) async {
     final request = ++_autoPlaybackGeneration;
+    final lifecycle = _playbackGeneration;
     final selected = await getMediaItem(mediaId);
-    if (selected == null || request != _autoPlaybackGeneration) return;
-    await stop();
-    if (request != _autoPlaybackGeneration) return;
-    _channelName = selected.title;
+    if (selected == null || request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
+    await _stopPlayback(invalidate: false);
+    if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
     queue.add([selected]);
     mediaItem.add(selected);
     try {
@@ -207,32 +214,32 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
       Object? lastSourceError;
       bool prepared = false;
       for (final source in sources) {
-        if (request != _autoPlaybackGeneration) return;
+        if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
         try {
           await _audioPlayer.setUrl(source, headers: quangAutoPlaybackHeaders(selected));
-          if (request != _autoPlaybackGeneration) return;
+          if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
           prepared = true;
           break;
         } catch (error) {
-          if (request != _autoPlaybackGeneration) return;
+          if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
           lastSourceError = error;
         }
       }
       if (!prepared) throw lastSourceError ?? StateError('Không có nguồn phát');
       _isBackgroundActive = true;
       unawaited(_audioPlayer.play().catchError((Object error) async {
-        if (request != _autoPlaybackGeneration) return;
+        if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
         await _audioPlayer.stop();
-        if (request != _autoPlaybackGeneration) return;
+        if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
         _isBackgroundActive = false;
         _updatePlaybackState(playing: false, state: AudioProcessingState.idle);
         logger.error('Android Auto audio playback failed', error);
       }));
       _updatePlaybackState(playing: true);
     } catch (error) {
-      if (request != _autoPlaybackGeneration) return;
+      if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
       await _audioPlayer.stop();
-      if (request != _autoPlaybackGeneration) return;
+      if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
       _isBackgroundActive = false;
       _updatePlaybackState(playing: false, state: AudioProcessingState.idle);
       logger.error('Android Auto audio source failed', error);

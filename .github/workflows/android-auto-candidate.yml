@@ -3,6 +3,11 @@ on:
   push:
     branches: [feat/android-auto-projection]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish preview after runtime verification
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -57,7 +62,7 @@ jobs:
         working-directory: upstream/flutter_app
         run: |
           flutter analyze lib/screens/quang_may_shell.dart lib/screens/quang_discover_screen.dart lib/screens/quang_auto_channels.dart lib/screens/quang_update_screen.dart lib/screens/quang_update_release.dart lib/services/quang_auto_media.dart lib/services/background_audio_service.dart
-          flutter test test/quang_auto_channels_test.dart test/quang_update_release_test.dart test/quang_auto_media_test.dart
+          flutter test test/background_audio_lifecycle_test.dart test/quang_auto_channels_test.dart test/quang_update_release_test.dart test/quang_auto_media_test.dart
       - name: Build isolated preview APK
         # Preview 2 retains its package and stable test signer for in-place updates.
         run: |
@@ -96,7 +101,7 @@ jobs:
           retention-days: 14
       - name: Publish isolated Preview 2 update
         # Publish only after a deliberate dispatch following DHU runtime QA.
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

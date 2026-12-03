@@ -68,6 +68,7 @@ class QuangUpdateScreen extends StatefulWidget {
 
 class _QuangUpdateScreenState extends State<QuangUpdateScreen> {
   String installedVersion = '';
+  bool autoPreview = false;
   bool busy = false;
   bool polling = false;
   String message = 'Kiểm tra bản QuangTV mới nhất trên GitHub Releases.';
@@ -81,6 +82,7 @@ class _QuangUpdateScreenState extends State<QuangUpdateScreen> {
   void initState() {
     super.initState();
     PackageInfo.fromPlatform().then((info) {
+      autoPreview = info.packageName == autoPreview2Package;
       if (mounted) {
         setState(
           () =>
@@ -116,16 +118,17 @@ class _QuangUpdateScreenState extends State<QuangUpdateScreen> {
       final info = await PackageInfo.fromPlatform();
       final response = await http
           .get(
-            Uri.parse(
-              updateEndpoint(info.packageName),
-            ),
+            Uri.parse(updateEndpoint(info.packageName)),
             headers: {'Accept': 'application/vnd.github+json'},
           )
           .timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) {
         throw Exception('GitHub HTTP ${response.statusCode}');
       }
-      final data = selectUpdateRelease(jsonDecode(response.body), info.packageName);
+      final data = selectUpdateRelease(
+        jsonDecode(response.body),
+        info.packageName,
+      );
       final apk = selectUpdateApk(data, info.packageName);
       final tag = data['tag_name'] as String? ?? '';
       final remoteBuild = releaseBuild(data);
@@ -186,8 +189,9 @@ class _QuangUpdateScreenState extends State<QuangUpdateScreen> {
       await _installer.invokeMethod<void>('installReady');
       if (mounted) {
         setState(
-          () => message =
-              'Đã mở trình cài đặt Android. Nếu đóng hộp thoại, bấm Cài đặt bản đã tải để mở lại; không cần tải lại APK.',
+          () => message = autoPreview
+              ? 'Đã chuyển APK sang KingInstaller. Xác nhận cài đè; không gỡ bản cũ. Nếu chưa cài, bấm lại để dùng APK đã tải.'
+              : 'Đã mở trình cài đặt Android. Nếu đóng hộp thoại, bấm Cài đặt bản đã tải để mở lại; không cần tải lại APK.',
         );
       }
     } on PlatformException catch (e) {
@@ -218,6 +222,13 @@ class _QuangUpdateScreenState extends State<QuangUpdateScreen> {
                 key: const ValueKey('ota-installed-build'),
               ),
             Text(message),
+            if (autoPreview)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'Android Auto: cập nhật qua KingInstaller. Trong xe chọn Mây · Video; mục Âm thanh không có hình. Video chỉ hoạt động khi hệ thống xác nhận xe đỗ. Thay nguồn cài không bảo đảm tương thích mọi xe.',
+                ),
+              ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: busy || state.running ? null : check,
