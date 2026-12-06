@@ -510,3 +510,9 @@ ET.SubElement(share_filter, 'action', {android_ns+'name': 'android.intent.action
 ET.SubElement(share_filter, 'category', {android_ns+'name': 'android.intent.category.DEFAULT'})
 ET.SubElement(share_filter, 'data', {android_ns+'mimeType': 'text/plain'})
 manifest.write_text(ET.tostring(root, encoding='unicode'))
+
+# Media controls/notification icons are resolved by Dart-provided names. Keep
+# them in every minified phone build, including the integration APK.
+media_raw = Path('upstream/flutter_app/android/app/src/main/res/raw')
+media_raw.mkdir(parents=True, exist_ok=True)
+(media_raw / 'quangtv_media_keep.xml').write_text('<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/audio_service_*,@drawable/ic_notification" />')
