@@ -592,6 +592,10 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
         url.toLowerCase().contains('.m3u8?');
     final player = VideoPlayerController.networkUrl(
       uri,
+      // This widget owns pause/handoff/resume, including user Stop. The plugin's
+      // separate lifecycle observer would pause before our handoff and can
+      // auto-resume a video the user stopped through notification controls.
+      videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
       formatHint: isHls ? VideoFormat.hls : null,
       httpHeaders: {
         'User-Agent': 'QuangTV/1.3 Android Media3',

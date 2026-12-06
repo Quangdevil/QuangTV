@@ -69,7 +69,7 @@ void main() {
         while(!player!.resumed && DateTime.now().isBefore(end)){await Future<void>.delayed(const Duration(milliseconds:100));}
         expect(player!.resumed,true);
       });
-      await waitFor(()=>!handler.isBackgroundActive && player!.controller?.value.isPlaying==!stop);
+      await waitFor(()=>!handler.isBackgroundActive && player!.controller?.value.isPlaying==!stop && player!.userPaused==stop);
       if(stop){expect(player!.userPaused,true);}else{expect(player!.userPaused,false);}
       debugPrint('QUANGTV_PHONE_RETURN_PASS stopped=$stop position=${player!.controller!.value.position.inMilliseconds}');
     }
