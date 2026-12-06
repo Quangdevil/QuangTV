@@ -34,14 +34,20 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private final EditText address;
     private final TextView state;
     private final Button tabButton, exit;
-    private final Listener listener;
+    private Listener listener;
+    private final boolean carPlayback;
+    private String pendingCarChannel;
+    private String carTitle="";
     private final Map<GeckoSession,Boolean> canBack=new IdentityHashMap<>();
     private GeckoSession session;
     private boolean full, appPage, active=true, closed, ready;
     private String pending;
 
     public QuangGeckoBrowser(Context context, boolean applicationPage, Listener listener) {
-        super(context);this.listener=listener;appPage=applicationPage;
+        this(context,applicationPage,listener,false);
+    }
+    public QuangGeckoBrowser(Context context, boolean applicationPage, Listener listener, boolean carPlayback) {
+        super(context);this.listener=listener;appPage=applicationPage;this.carPlayback=carPlayback;
         setOrientation(VERTICAL);setBackgroundColor(BG);setFocusableInTouchMode(true);requestFocus();
         header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(8),dp(6),dp(8),dp(6));
         Button home=button("☁", "Trang đầu Mây", this::home);header.addView(home,new LayoutParams(dp(48),dp(48)));
@@ -99,7 +105,16 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private Button button(String text,String hint,Runnable action){Button b=new Button(getContext());b.setText(text);b.setTextColor(MINT);b.setTextSize(14);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(6),0,dp(6),0);b.setBackground(shape(PANEL));b.setContentDescription(hint);b.setOnClickListener(v->{focused=new WeakReference<>(this);action.run();});return b;}
     private void newTab(boolean privateMode){
         if(tabs.size()>=16){state.setText("Đóng bớt tab trước khi mở thêm.");return;}
-        GeckoSession next=new GeckoSession(new GeckoSessionSettings.Builder().usePrivateMode(privateMode).useTrackingProtection(true).suspendMediaWhenInactive(true).fullAccessibilityTree(true).build());
+        GeckoSession next=new GeckoSession(new GeckoSessionSettings.Builder().usePrivateMode(privateMode).useTrackingProtection(true).suspendMediaWhenInactive(!carPlayback).fullAccessibilityTree(true).build());
+        if(carPlayback)next.setMediaSessionDelegate(new org.mozilla.geckoview.MediaSession.Delegate(){
+            public void onActivated(GeckoSession s,org.mozilla.geckoview.MediaSession m){}
+            public void onPlay(GeckoSession s,org.mozilla.geckoview.MediaSession m){if(s==session)QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"play");}
+            public void onPause(GeckoSession s,org.mozilla.geckoview.MediaSession m){QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"pause");}
+            public void onStop(GeckoSession s,org.mozilla.geckoview.MediaSession m){QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"stop");}
+            public void onDeactivated(GeckoSession s,org.mozilla.geckoview.MediaSession m){QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"deactivate");}
+            public void onMetadata(GeckoSession s,org.mozilla.geckoview.MediaSession m,org.mozilla.geckoview.MediaSession.Metadata data){QuangCarMediaService.metadata(s,data);}
+            public void onPositionState(GeckoSession s,org.mozilla.geckoview.MediaSession m,org.mozilla.geckoview.MediaSession.PositionState data){QuangCarMediaService.position(s,data);}
+        });
         next.setContentDelegate(new GeckoSession.ContentDelegate(){
             @Override public void onTitleChange(GeckoSession s,String title){titles.put(s,title);}
             @Override public void onFullScreen(GeckoSession s,boolean value){if(s==session)setFull(value);}
@@ -121,7 +136,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
             @Override public void onPageStop(GeckoSession s,boolean success){if(s==session)state.setText(success?"": "Trang chưa tải xong. Kiểm tra mạng hoặc tải lại.");}
         });
         if(installedExtension!=null)next.getWebExtensionController().setMessageDelegate(installedExtension,new WebExtension.MessageDelegate(){
-            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);port.setDelegate(new WebExtension.PortDelegate(){@Override public void onDisconnect(WebExtension.Port gone){controls.remove(next);}});}
+            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);if(next==session&&pendingCarChannel!=null)sendCarChannel();port.setDelegate(new WebExtension.PortDelegate(){@Override public void onPortMessage(Object raw,WebExtension.Port source){if(carPlayback&&raw instanceof JSONObject){JSONObject value=(JSONObject)raw;if("now".equals(value.optString("op"))){carTitle=value.optString("title").substring(0,Math.min(300,value.optString("title").length()));QuangCarMediaService.title(QuangGeckoBrowser.this,carTitle);}}}@Override public void onDisconnect(WebExtension.Port gone){controls.remove(next);}});}
         },"mayControl");
         next.open(runtime);tabs.add(next);switchTab(next);
     }
@@ -155,6 +170,23 @@ public final class QuangGeckoBrowser extends LinearLayout {
         }else navigate(text);
     }
     public boolean back(){if(menuView!=null){page.removeView(menuView);menuView=null;return true;}if(full){session.exitFullScreen();setFull(false);return true;}if(homeView!=null&&homeView.getVisibility()==VISIBLE)return false;if(session!=null&&Boolean.TRUE.equals(canBack.get(session)))session.goBack();else home();return true;}
+    public String carTitle(){return carTitle;}
+    public void cancelCarSelection(){pendingCarChannel=null;WebExtension.Port port=controls.get(session);if(port!=null)try{port.postMessage(new JSONObject().put("op","cancel-channel"));}catch(JSONException ignored){}}
+    public void attachCarListener(Listener value){listener=value;}
+    public boolean retainForAudio(){
+        if(!carPlayback||!QuangCarMediaService.keep(this))return false;
+        listener=null;
+        if(getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)getParent()).removeView(this);
+        setActive(false);return true;
+    }
+    public void selectCarChannel(String title){
+        if(!carPlayback||title==null||title.length()>300)return;
+        pendingCarChannel=title;
+        String current=urls.get(session);
+        if(current==null||!current.startsWith("https://may-viet-web-proxy.daquang.workers.dev/")||(!"/".equals(Uri.parse(current).getPath())&&!"/iptv".equals(Uri.parse(current).getPath()))||current.contains("tab="))navigate("https://may-viet-web-proxy.daquang.workers.dev/");
+        else sendCarChannel();
+    }
+    private void sendCarChannel(){WebExtension.Port port=controls.get(session);if(port==null||pendingCarChannel==null)return;try{port.postMessage(new JSONObject().put("op","channel").put("title",pendingCarChannel));pendingCarChannel=null;}catch(JSONException ignored){}}
     public void setActive(boolean value){active=value;if(session!=null)session.setActive(value&&!showingHome);}
     public void enterFullscreen(){setFull(true);}
     private void setFull(boolean value){full=value;header.setVisibility(value||appPage?GONE:VISIBLE);tools.setVisibility(value||appPage?GONE:VISIBLE);state.setVisibility(value?GONE:VISIBLE);exit.setVisibility(value?VISIBLE:GONE);if(listener!=null)listener.fullscreen(value);}
@@ -172,9 +204,9 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private android.content.SharedPreferences prefs(){return getContext().getSharedPreferences("may_native_browser",Context.MODE_PRIVATE);}
     private void saveBookmark(){String url=urls.get(session);if(!http(url))return;try{JSONObject saved=new JSONObject(prefs().getString("bookmarks","{}"));saved.put(url,titles.getOrDefault(session,url));prefs().edit().putString("bookmarks",saved.toString()).apply();state.setText("Đã thêm dấu trang");}catch(JSONException ignored){}}
     private void bookmarks(){try{JSONObject saved=new JSONObject(prefs().getString("bookmarks","{}"));ArrayList<String> keys=new ArrayList<>(),labels=new ArrayList<>();Iterator<String> it=saved.keys();while(it.hasNext()){String k=it.next();keys.add(k);labels.add(saved.optString(k,k));}choose("Dấu trang",labels.toArray(new String[0]),n->navigate(keys.get(n)));}catch(JSONException ignored){}}
-    private void downloads(){try{getContext().startActivity(new Intent(getContext(),QuangDownloadsActivity.class));}catch(RuntimeException error){state.setText("Mở Đã tải trong ứng dụng trên điện thoại.");}}
+    private void downloads(){try{getContext().startActivity(new Intent(getContext(),QuangDownloadsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException error){state.setText("Mở Đã tải trong ứng dụng trên điện thoại.");}}
     private void receiveMedia(JSONObject item){String url=item.optString("url");if(!http(url))return;String owner=item.optString("page");if(!owner.isEmpty()&&!Objects.equals(owner,urls.get(session)))return;if(media.size()<100)media.put(url,item);}
     private void showMedia(){if(media.isEmpty()){state.setText("Chưa tìm thấy video có thể tải trong trang này.");return;}ArrayList<JSONObject> items=new ArrayList<>(media.values());String[] labels=new String[items.size()];for(int i=0;i<items.size();i++){Uri u=Uri.parse(items.get(i).optString("url"));labels[i]=(u.getLastPathSegment()==null?"Video":u.getLastPathSegment());}choose("Video trong trang",labels,n->{JSONObject item=items.get(n);choose("Video",new String[]{"Mở video","Tải về"},action->{if(action==0)navigate(item.optString("url"));else enqueue(item);});});}
     private void enqueue(JSONObject item){try{Map<String,String> headers=new HashMap<>();JSONObject h=item.optJSONObject("headers");if(h!=null)for(String k:new String[]{"User-Agent","Referer","Cookie","Authorization"}){String v=h.optString(k);if(!v.isEmpty()&&v.length()<16000)headers.put(k,v);}QuangDownloads.INSTANCE.enqueue(getContext(),item.getString("url"),headers,"May-video.mp4");state.setText("Đã thêm vào Đã tải");}catch(Exception error){state.setText("Không thêm được tải xuống. Hãy thử lại từ trang gốc.");}}
-    public void close(){closed=true;view.releaseSession();for(GeckoSession s:tabs)s.close();tabs.clear();if(focused.get()==this)focused.clear();}
+    public void close(){if(closed)return;closed=true;QuangCarMediaService.forget(this);view.releaseSession();for(GeckoSession s:tabs)s.close();tabs.clear();if(focused.get()==this)focused.clear();}
 }

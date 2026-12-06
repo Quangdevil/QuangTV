@@ -19,7 +19,7 @@ def patch(app=APP):
     shutil.copyfile(sdk, app / 'libs/aauto.aar')
     source = app / 'src/main/java/app/tvviewer/player'
     source.mkdir(parents=True, exist_ok=True)
-    for name in ('QuangAutoActivity.java', 'QuangAutoService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
+    for name in ('QuangAutoActivity.java', 'QuangAutoService.java', 'QuangCarMediaService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
         shutil.copyfile(ROOT / 'overrides' / name, source / name)
 
     car_source = app / 'src/main/java/app/quangtv/car'
@@ -33,7 +33,7 @@ def patch(app=APP):
     # UID, so discovery succeeded but every bind failed with Permission Denial.
     text, count = re.subn(
         r'(<service\b[^>]*android:name="com\.ryanheise\.audioservice\.AudioService"[^>]*android:exported=")false(")',
-        r'\g<1>true\2', text)
+        r'\g<1>false\2', text)
     if count:
         manifest.write_text(text)
     # Preserve Flutter's placeholders, comments and namespace prefixes.
@@ -58,6 +58,15 @@ def patch(app=APP):
     </application>''')
         ET.fromstring(text)
         manifest.write_text(text)
+    # AA browsing and car playback now expose one session that proxies the
+    # current Gecko decoder. Flutter's handler remains private for phone playback.
+    text = manifest.read_text()
+    text = re.sub(r'(<service\b[^>]*android:name="com\.ryanheise\.audioservice\.AudioService"[^>]*android:exported=")true(")',r'\g<1>false\2',text)
+    text = re.sub(r'(<service\b[^>]*android:name="com\.ryanheise\.audioservice\.AudioService"[^>]*>)(.*?)(</service>)',lambda m:m.group(1)+re.sub(r'<intent-filter>.*?</intent-filter>','',m.group(2),flags=re.S)+m.group(3),text,flags=re.S)
+    if 'android:name="app.tvviewer.player.QuangCarMediaService"' not in text:
+        text = text.replace('</application>', '<service android:name="app.tvviewer.player.QuangCarMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback" android:label="Mây · Điều khiển phát" android:icon="@drawable/quang_auto_video"><intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter></service></application>')
+    manifest.write_text(text)
+
     # Current Gecko requires API 37.2 and AGP 9. Keep Flutter 3.44's supported
     # legacy DSL/Kotlin flags; this applies to the isolated Auto flavor only.
     android_root = app.parent
