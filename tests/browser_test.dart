@@ -18,10 +18,66 @@ import 'package:tv_viewer/screens/quang_discover_screen.dart';
 import 'package:tv_viewer/screens/quang_private_screen.dart';
 import 'package:tv_viewer/screens/quang_update_screen.dart';
 import 'package:video_player/video_player.dart';
+import 'package:tv_viewer/services/background_audio_service.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  testWidgets('Phone Tube keeps audio in background and respects stop', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final handler = await initAudioService();
+    const modules = MethodChannel('quangtv/modules');
+    const browser = MethodChannel('quangtv/browser');
+    await modules.invokeMethod<void>('testFixture', {'enabled':true});
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:QuangNativeTube(fullscreen:false,onFullscreen:(_){}))));
+    Future<void> waitFor(bool Function() condition) async {
+      final end=DateTime.now().add(const Duration(seconds:40));
+      while (!condition() && DateTime.now().isBefore(end)) {await tester.pump(const Duration(milliseconds:200));}
+      expect(condition(),true);
+    }
+    await waitFor(()=>find.text('Native Tube fixture').evaluate().isNotEmpty);
+    await tester.tap(find.text('Native Tube fixture').first);
+    QuangNativePlayerState? player;
+    await waitFor((){
+      final finder=find.byType(QuangNativePlayer);
+      if(finder.evaluate().isEmpty)return false;
+      player=tester.state<QuangNativePlayerState>(finder);
+      return player!.controller?.value.isPlaying==true && (player!.controller?.value.position.inSeconds ?? 0)>1;
+    });
+    if(tester.widget<IgnorePointer>(find.byKey(const ValueKey('player-controls'))).ignoring) {
+      await tester.tap(find.byKey(const ValueKey('player-tap-surface')));
+      await tester.pump(const Duration(milliseconds:200));
+    }
+    await tester.tap(find.byKey(const ValueKey('player-background-audio')));
+    await tester.pump(const Duration(milliseconds:200));
+    expect(player!.backgroundEnabled,true);
+    expect((await SharedPreferences.getInstance()).getBool('quangtv_background_audio'),true);
+    await browser.invokeMethod<void>('phoneAudioUiReady');
+    for(final stop in [false,true]) {
+      await browser.invokeMethod<void>('phoneAudioBackground');
+      await tester.runAsync(()async{
+        final end=DateTime.now().add(const Duration(seconds:35));
+        while(!handler.isBackgroundActive && DateTime.now().isBefore(end)){await Future<void>.delayed(const Duration(milliseconds:100));}
+        expect(handler.isBackgroundActive,true);
+        expect(player!.resumed,false);
+        final first=handler.backgroundPosition;
+        await Future<void>.delayed(const Duration(seconds:3));
+        expect(handler.backgroundPosition,greaterThan(first+const Duration(seconds:1)));
+        expect(handler.playbackState.value.playing,true);
+        print('QUANGTV_PHONE_BG_AUDIO_ADVANCED position=${handler.backgroundPosition.inMilliseconds}');
+        if(stop){await handler.stop();expect(handler.playbackState.value.playing,false);}
+        while(!player!.resumed && DateTime.now().isBefore(end)){await Future<void>.delayed(const Duration(milliseconds:100));}
+        expect(player!.resumed,true);
+      });
+      await waitFor(()=>!handler.isBackgroundActive && player!.controller?.value.isPlaying==!stop);
+      if(stop){expect(player!.userPaused,true);}else{expect(player!.userPaused,false);}
+      print('QUANGTV_PHONE_RETURN_PASS stopped=$stop position=${player!.controller!.value.position.inMilliseconds}');
+    }
+    await tester.pumpWidget(const MaterialApp(home:SizedBox.shrink()));
+    await handler.stop();
+    await modules.invokeMethod<void>('testFixture', {'enabled':false});
+    print('QUANGTV_PHONE_BACKGROUND_PASS advancing=true resume=true stopRespected=true');
+  });
   testWidgets('May home keeps native tasks and saved channels reachable', (tester) async {
     SharedPreferences.setMockInitialValues({
       'quangtv_cached_channels': jsonEncode([

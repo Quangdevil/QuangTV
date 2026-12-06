@@ -13,6 +13,8 @@ adb logcat -v threadtime > "$repo_root/playback-evidence/browser-logcat.txt" &
 log_pid=$!
 python3 scripts/drive_background_download_test.py &
 background_driver_pid=$!
+python3 scripts/drive_background_audio_test.py &
+audio_driver_pid=$!
 (
   # Avoid screenshot readback while the emulator is initializing a decoder.
   # Capture the actual moving video after its clock advances and rotation settles.
@@ -24,7 +26,7 @@ background_driver_pid=$!
 ) &
 frame_pid=$!
 cleanup() {
-  kill "$log_pid" "$frame_pid" "$background_driver_pid" 2>/dev/null || true
+  kill "$log_pid" "$frame_pid" "$background_driver_pid" "$audio_driver_pid" 2>/dev/null || true
   python3 - <<'PYCRASH' || true
 import glob,pathlib,shutil
 out=pathlib.Path(__import__('os').environ['QUANGTV_EVIDENCE'])/'emulator-crashes';out.mkdir(parents=True,exist_ok=True)
@@ -45,7 +47,7 @@ if [[ -n "${QUANGTV_TEST_NAME:-}" ]]; then test_args+=(--plain-name "$QUANGTV_TE
 flutter test integration_test/browser_test.dart -d emulator-5554 "${test_args[@]}" 2>&1 | tee "$repo_root/playback-evidence/browser-test-result.txt"
 
 if [[ -n "${QUANGTV_TEST_NAME:-}" ]]; then
-  grep -Eq 'QUANGTV_MAY_HOME_PASS|QUANGTV_NATIVE_MODULES_PASS' "$repo_root/playback-evidence/browser-test-result.txt"
+  grep -Eq 'QUANGTV_MAY_HOME_PASS|QUANGTV_NATIVE_MODULES_PASS|QUANGTV_PHONE_BACKGROUND_PASS' "$repo_root/playback-evidence/browser-test-result.txt"
   exit 0
 fi
 for marker in QUANGTV_APP_PROXY_PASS QUANGTV_PRIVATE_LAYOUT_PASS QUANGTV_BROWSER_PASS QUANGTV_BROWSER_PLAYER_PASS QUANGTV_PROXY_ANDROID_PASS QUANGTV_PROXY_VLC_PASS QUANGTV_BROWSER_UI_PASS QUANGTV_YOUTUBE_MUX_PASS; do

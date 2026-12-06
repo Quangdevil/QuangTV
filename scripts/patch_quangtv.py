@@ -345,6 +345,8 @@ browser = '''        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "
                 }
             } else if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                 when (call.method) {
+                    "phoneAudioUiReady" -> { android.util.Log.i("QuangPhoneAudioTest","QUANGTV_PHONE_UI_READY"); result.success(null) }
+                    "phoneAudioBackground" -> { android.util.Log.i("QuangPhoneAudioTest","QUANGTV_PHONE_BACKGROUND_REQUEST"); moveTaskToBack(true); result.success(null) }
                     "homeSnapshot" -> { android.util.Log.i("QuangDownloadTest","QUANGTV_MAY_HOME_READY"); result.success(null) }
                     "inspect" -> result.success(QuangBrowserActivity.inspect())
                     "downloadsInspect" -> result.success(QuangDownloadsActivity.inspect())

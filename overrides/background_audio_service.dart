@@ -16,7 +16,9 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   StreamSubscription<PlayerState>? _audioStateSubscription;
   final AudioPlayer _audioPlayer = AudioPlayer();
   String _channelCategory = '';
-  String? _currentUrl;
+  Object? _owner;
+  bool ownedBy(Object owner) => identical(_owner, owner);
+  Duration get backgroundPosition => _audioPlayer.position;
   bool _isBackgroundActive = false;
 
   static BackgroundAudioHandler? _instance;
@@ -57,12 +59,13 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
     required String channelName,
     String? category,
     String? streamUrl,
+    Object? owner,
   }) {
     _videoController?.removeListener(_syncVideoState);
     _videoController = controller;
+    _owner = owner ?? controller;
     controller.addListener(_syncVideoState);
     _channelCategory = category ?? 'Live TV';
-    _currentUrl = streamUrl;
 
     // Update media item metadata (shown in notification)
     mediaItem.add(
@@ -85,16 +88,23 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
 
   /// Activate background-only audio playback via just_audio.
   /// Call when app goes to background with background playback enabled.
-  Future<void> activateBackgroundAudio(String url) async {
+  void attachSource({required Object owner, required String name, required String url, String? category}) {
+    _videoController?.removeListener(_syncVideoState);
+    _videoController = null;
+    _owner = owner;
+    updateMetadata(channelName: name, category: category);
+  }
+
+  Future<void> activateBackgroundAudio(String url, {Map<String,String>? headers, Duration position = Duration.zero, double volume = 1}) async {
     if (_isBackgroundActive) return;
     final generation = ++_playbackGeneration;
     _isBackgroundActive = true;
-    _currentUrl = url;
     try {
       await _videoController?.pause();
       if (generation != _playbackGeneration) return;
       _updatePlaybackState(playing: false, state: AudioProcessingState.loading);
-      await _audioPlayer.setUrl(url);
+      await _audioPlayer.setVolume(volume.clamp(0.0, 1.0));
+      await _audioPlayer.setUrl(url, headers: headers, initialPosition: position).timeout(const Duration(seconds: 20));
       if (generation != _playbackGeneration) return;
       unawaited(
         _audioPlayer.play().catchError((Object error) async {
@@ -113,14 +123,20 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
 
   /// Deactivate background audio and resume video player.
   /// Call when app returns to foreground.
-  Future<void> deactivateBackgroundAudio() async {
+  Future<void> deactivateBackgroundAudio({bool resumeVideo = true}) async {
+    ++_playbackGeneration;
     if (!_isBackgroundActive) return;
+    final wasPlaying = _audioPlayer.playing;
+    final position = _audioPlayer.position;
     _isBackgroundActive = false;
 
     try {
       await _audioPlayer.stop();
       // Resume video player now that surface is available again
-      _videoController?.play();
+      if (resumeVideo && wasPlaying) {
+        await _videoController?.seekTo(position);
+        await _videoController?.play();
+      }
       logger.info('Background audio deactivated, video resumed');
     } catch (e) {
       logger.error('Failed to deactivate background audio: $e');
@@ -131,11 +147,12 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   bool get isBackgroundActive => _isBackgroundActive;
 
   /// Detach the controller (when player screen is disposed).
-  void detachController() {
+  void detachController({Object? owner}) {
+    if (owner != null && !ownedBy(owner)) return;
+    _owner = null;
     ++_playbackGeneration;
     _videoController?.removeListener(_syncVideoState);
     _videoController = null;
-    _currentUrl = null;
     if (_isBackgroundActive) {
       _audioPlayer.stop();
       _isBackgroundActive = false;

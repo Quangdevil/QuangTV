@@ -8,6 +8,7 @@ import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import '../models/channel.dart';
 import 'quang_web_screen.dart';
 import 'quang_vtv_source.dart';
+import '../services/background_audio_service.dart';
 
 /// Public, anonymous HLS fallbacks. No credentials or signed URLs.
 class QuangNativePlayer extends StatefulWidget {
@@ -39,6 +40,19 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   bool fullscreen = false;
   bool manualFullscreen = false;
   bool resumed = true;
+  bool backgroundEnabled = false;
+  Future<void> lifecycleWork = Future<void>.value();
+  bool get backgroundAllowed => widget.channel.country != 'Private';
+  Future<void> _loadBackgroundPreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted && backgroundAllowed) setState(() => backgroundEnabled = prefs.getBool('quangtv_background_audio') ?? false);
+  }
+  Future<void> _toggleBackground() async {
+    setState(() => backgroundEnabled = !backgroundEnabled);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('quangtv_background_audio', backgroundEnabled);
+    _revealControls();
+  }
   bool controlsVisible = true;
   double collapseDrag = 0;
   Timer? controlsTimer;
@@ -107,6 +121,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
     volume = widget.startMuted ? 0 : 1;
     controlsVisible = !widget.embedded;
     _scheduleControlsHide();
+    _loadBackgroundPreference();
     _initializePlayback();
     watchdog = Timer.periodic(const Duration(seconds: 1), (_) => _watch());
   }
@@ -141,20 +156,57 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!widget.embedded) return;
+    if (state == AppLifecycleState.inactive) return;
     resumed = state == AppLifecycleState.resumed;
     _applyActivity();
   }
 
-  Future<void> _applyActivity() async {
+  Future<void> _applyActivity() {
+    lifecycleWork = lifecycleWork.catchError((Object _) {}).then((_) => _syncActivity());
+    return lifecycleWork;
+  }
+  Future<void> _syncActivity() async {
+    if (!mounted) return;
+    final handler = BackgroundAudioHandler.instance;
     try {
+      if (!resumed && widget.active && backgroundAllowed && backgroundEnabled && !userPaused && handler != null) {
+        if (handler.ownedBy(this) && handler.isBackgroundActive) return;
+        final video = controller;
+        final native = vlc;
+        if (video?.value.isInitialized != true && native?.value.isInitialized != true) return;
+        if (usingVlc ? native?.value.isPlaying != true : video?.value.isPlaying != true) return;
+        final position = usingVlc ? native!.value.position : video!.value.position;
+        await video?.pause(); await native?.pause();
+        if (!mounted || resumed || !widget.active) return;
+        final url = sources[sourceIndex];
+        if (video != null) {
+          handler.attachController(video, channelName: widget.channel.name, category: widget.channel.country, streamUrl: url, owner: this);
+        } else {
+          handler.attachSource(owner: this, name: widget.channel.name, url: url, category: widget.channel.country);
+        }
+        await handler.activateBackgroundAudio(url, headers: headersFor(url), position: position, volume: volume);
+        return;
+      }
+      if (handler != null && handler.ownedBy(this)) {
+        final continuePlaying = handler.isBackgroundActive && handler.playbackState.value.playing;
+        final position = handler.backgroundPosition;
+        await handler.deactivateBackgroundAudio(resumeVideo: false);
+        handler.detachController(owner: this);
+        if (!mounted) return;
+        userPaused = !continuePlaying;
+        if (position > Duration.zero) {
+          if (controller?.value.isInitialized == true) await controller?.seekTo(position);
+          if (vlc?.value.isInitialized == true) await vlc?.seekTo(position);
+        }
+      }
+      if (!mounted) return;
       if (controller?.value.isInitialized == true) {
         if (shouldPlay) { await controller?.play(); } else { await controller?.pause(); }
       }
       if (vlc?.value.isInitialized == true) {
         if (shouldPlay) { await vlc?.play(); } else { await vlc?.pause(); }
       }
-    } catch (_) { /* A channel switch can dispose the old controller. */ }
+    } catch (_) { /* A source switch can dispose the previous controller. */ }
   }
 
   void toggleFullscreen() => _toggleFullscreen();
@@ -644,6 +696,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    BackgroundAudioHandler.instance?.detachController(owner: this);
     fallbackGeneration++;
     generation++;
     controlsTimer?.cancel();
@@ -658,6 +711,12 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
 
   Widget _volumeControl() => Row(
     children: [
+      if (backgroundAllowed)
+        TextButton(
+          key: const ValueKey('player-background-audio'),
+          onPressed: _toggleBackground,
+          child: Text(backgroundEnabled ? 'Nền: Bật' : 'Phát nền'),
+        ),
       IconButton(
         key: const ValueKey('player-mute'),
         tooltip: volume == 0 ? 'Bật tiếng' : 'Tắt tiếng',
