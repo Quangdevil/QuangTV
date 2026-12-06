@@ -42,7 +42,9 @@ public final class QuangAutoActivity extends CarActivity {
   Button audioStop=new Button(this);audioStop.setText("Dừng phát");audioStop.setOnClickListener(v->QuangCarMediaService.stopWeb());audioPanel.addView(audioStop);
   Button channels=new Button(this);channels.setText("Chọn kênh để nghe");channels.setOnClickListener(v->QuangCarMediaService.chooseChannels(this,items->{
       ListView list=new ListView(this);java.util.ArrayList<String> names=new java.util.ArrayList<>();for(android.media.browse.MediaBrowser.MediaItem item:items)names.add(String.valueOf(item.getDescription().getTitle()));
-      list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,names));audioPanel.addView(list,new LinearLayout.LayoutParams(-1,dp(220)));
+      list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,names){
+          @Override public View getView(int position,View recycled,android.view.ViewGroup parent){TextView row=(TextView)super.getView(position,recycled,parent);row.setTextColor(Color.WHITE);row.setTextSize(18);row.setMinHeight(dp(52));return row;}
+      });audioPanel.addView(list,new LinearLayout.LayoutParams(-1,dp(220)));
       list.setOnItemClickListener((parent,row,index,id)->{QuangCarMediaService.selectChannel(this,items.get(index).getMediaId());audioPanel.removeView(list);});
   }));audioPanel.addView(channels);
   content.addView(audioPanel,new FrameLayout.LayoutParams(-1,-1));
