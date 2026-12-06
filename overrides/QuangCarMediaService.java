@@ -66,21 +66,23 @@ public final class QuangCarMediaService extends MediaBrowserService {
     public static String currentTitle() {return title;}
     public static boolean isPlaying() {return playing;}
     public static long currentOwnerId() {return ownerId;}
-    public static void chooseChannels(Context context,java.util.function.Consumer<List<MediaBrowser.MediaItem>> ready,java.util.function.Consumer<String> select) {
+    public static void chooseChannels(Context context,java.util.function.Consumer<List<MediaBrowser.MediaItem>> ready) {
         final MediaBrowser[] client=new MediaBrowser[1];
+        final Handler timer=new Handler(Looper.getMainLooper());final boolean[] done={false};
+        final java.util.function.Consumer<List<MediaBrowser.MediaItem>> finish=items->{if(done[0])return;done[0]=true;client[0].disconnect();ready.accept(items);};
         client[0]=new MediaBrowser(context.getApplicationContext(),new ComponentName(context,QuangCarMediaService.class),new MediaBrowser.ConnectionCallback(){
             public void onConnected(){client[0].subscribe(client[0].getRoot(),new MediaBrowser.SubscriptionCallback(){
-                public void onChildrenLoaded(String id,List<MediaBrowser.MediaItem> items){ready.accept(items);client[0].disconnect();}
-                public void onError(String id){ready.accept(Collections.emptyList());client[0].disconnect();}
+                public void onChildrenLoaded(String id,List<MediaBrowser.MediaItem> items){finish.accept(items);}
+                public void onError(String id){finish.accept(Collections.emptyList());}
             });}
-            public void onConnectionFailed(){ready.accept(Collections.emptyList());}
-        },null);client[0].connect();
+            public void onConnectionFailed(){finish.accept(Collections.emptyList());}
+        },null);client[0].connect();timer.postDelayed(()->finish.accept(Collections.emptyList()),10000);
     }
     public static void selectChannel(Context context,String id) {
         final MediaBrowser[] client=new MediaBrowser[1];
         client[0]=new MediaBrowser(context.getApplicationContext(),new ComponentName(context,QuangCarMediaService.class),new MediaBrowser.ConnectionCallback(){
             public void onConnected(){new MediaController(context.getApplicationContext(),client[0].getSessionToken()).getTransportControls().playFromMediaId(id,null);new Handler(Looper.getMainLooper()).postDelayed(()->client[0].disconnect(),3000);}
-        },null);client[0].connect();
+        },null);client[0].connect();new Handler(Looper.getMainLooper()).postDelayed(()->client[0].disconnect(),10000);
     }
     public static void toggle() {if(webMedia!=null){if(playing)webMedia.pause();else webMedia.play();}}
     public static void stopWeb() {
@@ -132,14 +134,20 @@ public final class QuangCarMediaService extends MediaBrowserService {
     }
     @Override public void onLoadChildren(String parent,Result<List<MediaBrowser.MediaItem>> result){
         if(!"root".equals(parent)){result.sendResult(Collections.emptyList());return;}
-        result.detach();withLegacy(()->legacy.subscribe(legacy.getRoot(),new MediaBrowser.SubscriptionCallback(){
-            public void onChildrenLoaded(String id,List<MediaBrowser.MediaItem> items){legacy.unsubscribe(id,this);result.sendResult(items);}
-            public void onError(String id){legacy.unsubscribe(id,this);result.sendResult(Collections.emptyList());}
-        }));
+        result.detach();final boolean[] done={false};
+        final java.util.function.Consumer<List<MediaBrowser.MediaItem>> finish=items->{if(!done[0]){done[0]=true;result.sendResult(items);}};
+        main.postDelayed(()->finish.accept(Collections.emptyList()),10000);
+        withLegacy(()->{if(done[0])return;legacy.subscribe(legacy.getRoot(),new MediaBrowser.SubscriptionCallback(){
+            public void onChildrenLoaded(String id,List<MediaBrowser.MediaItem> items){legacy.unsubscribe(id,this);finish.accept(items);}
+            public void onError(String id){legacy.unsubscribe(id,this);finish.accept(Collections.emptyList());}
+        });});
     }
     @Override public void onLoadItem(String id,Result<MediaBrowser.MediaItem> result){
         if(webMedia!=null&&id.equals("gecko:"+ownerToken)){result.sendResult(new MediaBrowser.MediaItem(new android.media.MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(artist).build(),MediaBrowser.MediaItem.FLAG_PLAYABLE));return;}
-        result.detach();withLegacy(()->legacy.getItem(id,new MediaBrowser.ItemCallback(){public void onItemLoaded(MediaBrowser.MediaItem item){result.sendResult(item);}public void onError(String ignored){result.sendResult(null);}}));}
+        result.detach();final boolean[] done={false};
+        final java.util.function.Consumer<MediaBrowser.MediaItem> finish=item->{if(!done[0]){done[0]=true;result.sendResult(item);}};
+        main.postDelayed(()->finish.accept(null),10000);
+        withLegacy(()->{if(!done[0])legacy.getItem(id,new MediaBrowser.ItemCallback(){public void onItemLoaded(MediaBrowser.MediaItem item){finish.accept(item);}public void onError(String ignored){finish.accept(null);}});});}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&"stop".equals(intent.getAction()))stopWeb();
         publish();if(!playing)stopSelf();return START_NOT_STICKY;
@@ -154,7 +162,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
             startForeground(NOTICE,notice);foreground=true;
         }else if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;stopSelf();}
     }
-    @Override protected void dump(java.io.FileDescriptor fd,java.io.PrintWriter writer,String[] args){
+    @Override public void dump(java.io.FileDescriptor fd,java.io.PrintWriter writer,String[] args){
         writer.println("QUANGTV_SHARED_PLAYER owner="+ownerToken+" playing="+playing+" position="+position+" duration="+duration+" retained="+(retained!=null&&retained.getParent()==null)+" web="+webMode);
     }
     @Override public void onDestroy(){if(instance==this)instance=null;if(legacy!=null)legacy.disconnect();if(system!=null)system.release();super.onDestroy();}

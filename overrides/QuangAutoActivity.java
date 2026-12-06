@@ -44,7 +44,7 @@ public final class QuangAutoActivity extends CarActivity {
       ListView list=new ListView(this);java.util.ArrayList<String> names=new java.util.ArrayList<>();for(android.media.browse.MediaBrowser.MediaItem item:items)names.add(String.valueOf(item.getDescription().getTitle()));
       list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,names));audioPanel.addView(list,new LinearLayout.LayoutParams(-1,dp(220)));
       list.setOnItemClickListener((parent,row,index,id)->{QuangCarMediaService.selectChannel(this,items.get(index).getMediaId());audioPanel.removeView(list);});
-  },ignored->{}));audioPanel.addView(channels);
+  }));audioPanel.addView(channels);
   content.addView(audioPanel,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
   getCarUiController().getSearchController().setSearchCallback(new SearchCallback(){public void onSearchItemSelected(SearchItem item){}public void onSearchTextChanged(String text){}public boolean onSearchSubmitted(String text){getCarUiController().getSearchController().stopSearch();if(allowed()&&browser!=null)browser.submitSearch(text);return true;}});
