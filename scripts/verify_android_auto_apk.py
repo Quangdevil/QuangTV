@@ -19,7 +19,7 @@ badging = subprocess.check_output([str(tools / 'aapt'), 'dump', 'badging', str(a
 assert "package: name='com.quangduren.quangtv.autopreview2'" in badging, badging
 manifest = subprocess.check_output([str(tools / 'aapt'), 'dump', 'xmltree', str(apk), 'AndroidManifest.xml'], text=True)
 services = re.split(r'(?=^\s*E: service\b)', manifest, flags=re.MULTILINE)
-for name in ('app.tvviewer.player.QuangAutoService', 'com.ryanheise.audioservice.AudioService'):
+for name in ('app.tvviewer.player.QuangAutoService', 'app.tvviewer.player.QuangCarMediaService'):
     block = next((part for part in services[1:] if f'"{name}"' in part), '')
     # Only examine attributes of the service, before any child or next element.
     attributes = block.split('\n')
@@ -52,6 +52,7 @@ with ZipFile(apk) as archive:
         'Lapp/tvviewer/player/QuangGeckoActivity;',
         'Lapp/tvviewer/player/QuangGeckoBrowser;',
         'Lapp/tvviewer/player/QuangAutoService;',
+        'Lapp/tvviewer/player/QuangCarMediaService;',
         'Lapp/tvviewer/player/QuangAutoActivity;',
         'Lcom/google/android/apps/auto/sdk/CarActivity;',
         'Lcom/google/android/apps/auto/sdk/CarActivityService;',

@@ -18,6 +18,8 @@ public final class QuangAutoActivity extends CarActivity {
  private LinearLayout root,rail;
  private FrameLayout content;
  private TextView blocked;
+ private LinearLayout audioPanel;
+ private QuangGeckoBrowser.Listener browserListener;
  private QuangGeckoBrowser browser;
  private LegacyParkedSensors sensors;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -33,8 +35,17 @@ public final class QuangAutoActivity extends CarActivity {
   ScrollView scroll=new ScrollView(this);scroll.addView(rail);root.addView(scroll,new LinearLayout.LayoutParams(dp(150),-1));
   Button search=new Button(this);search.setText("Tìm / URL");search.setAllCaps(false);search.setTextColor(0xff8ae4d1);search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));search.setOnClickListener(v->{if(allowed())getCarUiController().getSearchController().startSearch("");});rail.addView(search,new LinearLayout.LayoutParams(-1,dp(52)));
   Button expand=new Button(this);expand.setText("Toàn màn ứng dụng");expand.setAllCaps(false);expand.setTextSize(13);expand.setTextColor(0xff8ae4d1);expand.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));expand.setOnClickListener(v->{if(allowed()&&browser!=null)browser.enterFullscreen();});rail.addView(expand,new LinearLayout.LayoutParams(-1,dp(52)));
+  browserListener=new QuangGeckoBrowser.Listener(){public void fullscreen(boolean full){if(rail.getParent() instanceof View)((View)rail.getParent()).setVisibility(full?View.GONE:View.VISIBLE);}public void searchRequested(){if(allowed())getCarUiController().getSearchController().startSearch("");}};
   content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(0,-1,1));
-  blocked=new TextView(this);blocked.setBackgroundColor(0xff0b111a);blocked.setTextColor(Color.WHITE);blocked.setTextSize(20);blocked.setGravity(Gravity.CENTER);blocked.setText("Chỉ mở nội dung khi xe đã đỗ.\nĐang chờ trạng thái từ Android Auto…");content.addView(blocked,new FrameLayout.LayoutParams(-1,-1));
+  blocked=new TextView(this);blocked.setBackgroundColor(0xff0b111a);blocked.setTextColor(Color.WHITE);blocked.setTextSize(20);blocked.setGravity(Gravity.CENTER);blocked.setText("Chỉ mở nội dung khi xe đã đỗ.\nĐang chờ trạng thái từ Android Auto…");audioPanel=new LinearLayout(this);audioPanel.setOrientation(LinearLayout.VERTICAL);audioPanel.setGravity(Gravity.CENTER);audioPanel.setBackgroundColor(0xff0b111a);audioPanel.addView(blocked,new LinearLayout.LayoutParams(-1,dp(160)));
+  Button audioToggle=new Button(this);audioToggle.setText("Phát / Tạm dừng tiếng");audioToggle.setOnClickListener(v->QuangCarMediaService.toggle());audioPanel.addView(audioToggle);
+  Button audioStop=new Button(this);audioStop.setText("Dừng phát");audioStop.setOnClickListener(v->QuangCarMediaService.stopWeb());audioPanel.addView(audioStop);
+  Button channels=new Button(this);channels.setText("Chọn kênh để nghe");channels.setOnClickListener(v->QuangCarMediaService.chooseChannels(this,items->{
+      ListView list=new ListView(this);java.util.ArrayList<String> names=new java.util.ArrayList<>();for(android.media.browse.MediaBrowser.MediaItem item:items)names.add(String.valueOf(item.getDescription().getTitle()));
+      list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,names));audioPanel.addView(list,new LinearLayout.LayoutParams(-1,dp(220)));
+      list.setOnItemClickListener((parent,row,index,id)->{QuangCarMediaService.selectChannel(this,items.get(index).getMediaId());audioPanel.removeView(list);});
+  },ignored->{}));audioPanel.addView(channels);
+  content.addView(audioPanel,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
   getCarUiController().getSearchController().setSearchCallback(new SearchCallback(){public void onSearchItemSelected(SearchItem item){}public void onSearchTextChanged(String text){}public boolean onSearchSubmitted(String text){getCarUiController().getSearchController().stopSearch();if(allowed()&&browser!=null)browser.submitSearch(text);return true;}});
   sensors=new LegacyParkedSensors(this,new ParkedSensorMonitor.Listener(){
@@ -46,18 +57,29 @@ public final class QuangAutoActivity extends CarActivity {
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));b.setOnClickListener(v->open(url));rail.addView(b,new LinearLayout.LayoutParams(-1,dp(52)));}
  private boolean allowed(){return sensors!=null&&sensors.monitor.allowed();}
- private void open(String url){if(!allowed()){updateGate();return;}if(browser!=null){browser.close();content.removeView(browser);}browser=new QuangGeckoBrowser(this,url!=null,new QuangGeckoBrowser.Listener(){public void fullscreen(boolean full){if(rail.getParent() instanceof View)((View)rail.getParent()).setVisibility(full?View.GONE:View.VISIBLE);}public void searchRequested(){if(allowed())getCarUiController().getSearchController().startSearch("");}});content.addView(browser,0,new FrameLayout.LayoutParams(-1,-1));if(url!=null)browser.navigate(url);updateGate();}
+ private void open(String url){
+  if(!allowed()){updateGate();return;}
+  if(browser!=null){browser.close();content.removeView(browser);browser=null;}
+  if(MAY.equals(url))browser=QuangCarMediaService.takeRetained();
+  boolean restored=browser!=null;
+  if(!restored)browser=new QuangGeckoBrowser(new android.view.ContextThemeWrapper(getApplicationContext(),android.R.style.Theme_Material_NoActionBar),url!=null,browserListener,true);
+  else browser.attachCarListener(browserListener);
+  content.addView(browser,0,new FrameLayout.LayoutParams(-1,-1));
+  if(!restored&&url!=null)browser.navigate(url);updateGate();
+ }
+
  private void updateGate(){
   if(blocked==null)return;
   boolean allow=allowed();String gate=sensors==null?"connecting":sensors.monitor.reason();
   if(!gate.equals(lastGate)){lastGate=gate;QuangAutoDiagnostics.record(this,"gate="+gate,null);}
   blocked.setText("waiting-for-status".equals(gate)||"connecting".equals(gate)?"Đang kết nối lại tín hiệu đỗ từ Android Auto…\nCác mục Mây ở cột bên trái.\nXem Chẩn đoán Android Auto trên điện thoại nếu xe không cấp tín hiệu.":"Chỉ mở video và trình duyệt khi xe đã đỗ.");
-  blocked.setVisibility(allow?View.GONE:View.VISIBLE);
+  if(!allow&&QuangCarMediaService.isPlaying())blocked.setText("Đang nghe: "+QuangCarMediaService.currentTitle()+"\nHình ảnh và trình duyệt chỉ hiện khi xe đã đỗ. Không cần chọn lại kênh.");
+  audioPanel.setVisibility(allow?View.GONE:View.VISIBLE);
   if(browser!=null){browser.setActive(allow);browser.setVisibility(allow?View.VISIBLE:View.INVISIBLE);}
   if(allow&&browser==null&&content!=null)open(MAY);
  }
  @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
  @Override public void onStop(){handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
  @Override public void onBackPressed(){if(browser!=null&&browser.back())return;super.onBackPressed();}
- @Override public void onDestroy(){handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();if(browser!=null)browser.close();super.onDestroy();}
+ @Override public void onDestroy(){handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();if(browser!=null&&!browser.retainForAudio())browser.close();browser=null;browserListener=null;super.onDestroy();}
 }
