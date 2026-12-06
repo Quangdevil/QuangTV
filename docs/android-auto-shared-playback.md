@@ -26,3 +26,11 @@ The emulator ran Android 17 / Android Auto 17.9.664044, AA Application Mode Rele
 Java compilation, manifest patch idempotency, parked monitor lifecycle cases, five channel-message tests (normalization, cancellation, replacement, bounded retries, invalid messages), CI Flutter analysis/tests, packaged manifest/classes/signature verification, and native emulator lifecycle regression are required before release.
 
 Private content retains its existing auto-lock behavior. Third-party sites can apply their own playback/background restrictions; this is not a promise that all Tube or browser media can play in the background. The parked gate remains fail-closed. This is a sideloaded preview, not Google Play approval. Ford and VF8 hardware behavior still requires a real-car check.
+
+## Final release: build 31
+
+Exact CI run 47656203492, source 7893092, APK SHA256 `148382b25e68c69b3dfd4bc19dc600fcfddf761bd84c467dc4c852a44fc039de`, 122731022 bytes. Installed through KingInstaller Classic; installed bytes matched. The unchanged Preview 2 signer was verified.
+
+Repeated on this exact artifact: idle connect/play/pause/stop all NONE and zero notifications; one launcher entry after update; VTV1 parked video → moving audio; VTV2 selection while moving → VTV2 video when parked; readable white audio-channel rows; dashboard pause/resume changed the actual Android audio output between paused/started. All playback stages retained owner `f878a960-3ba2-48b2-b6e5-f5f8f3e3e8e7`. Dashboard pause recorded position 83764 ms, compared with 4017 ms on selecting VTV2; resume kept the same player. Media stop left the session STOPPED/inactive. Crash log was empty. Speaker output remained disabled throughout.
+
+The release includes the exact tested APK and a ZIP of the final screenshots, sanitized service/audio state observations, idle probe output, installer/byte-match record, and machine-checked result.json.
