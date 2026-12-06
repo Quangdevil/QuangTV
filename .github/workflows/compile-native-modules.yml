@@ -65,7 +65,13 @@ jobs:
       - name: Install image verification dependency
         run: |
           python3 -m pip install --only-binary=:all: Pillow==11.3.0
+      - name: Install Ubuntu FFmpeg for phone background fixture
+        if: inputs.test_name == 'Phone Tube keeps audio in background and respects stop'
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          ffmpeg -version
       - name: Install verified FFmpeg test tools
+        if: inputs.test_name != 'Phone Tube keeps audio in background and respects stop'
         run: bash scripts/setup_test_ffmpeg.sh
       - name: Generate and decode deterministic HLS fixture
         run: bash scripts/generate_test_media.sh
