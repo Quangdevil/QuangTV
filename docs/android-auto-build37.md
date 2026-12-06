@@ -25,7 +25,7 @@ The exact APK was tested on the QuangAuto17 arm64 emulator. All playback was sil
 5. Android Auto 17.9.664044 in Release mode, consumer-model DHU: single launcher entry preserved after the standard launcher setting; all six Mây tasks remained present. VTV1 played parked. Simulated restrictions/speed hid video while the same Gecko owner and audio output remained active. Parked return restored picture. The parked gate source files were unchanged.
 6. Crash log was empty.
 
-Dart analysis, state/ownership/no-source/Auto/OTA tests, manifest idempotency, native Java compilation, and APK manifest/classes/signer verification passed. The separate Android fixture lifecycle suite is being rerun after a transient controls hit-test missed the button; its result is reported separately, not represented as passed here.
+Dart analysis, state/ownership/no-source/Auto/OTA tests, manifest idempotency, native Java compilation, and APK manifest/classes/signer verification passed. The separate Android 14 minified fixture lifecycle suite is still running at https://github.com/Quangdevil/QuangTV/actions/runs/47679085594 and is not represented as passed. Its common phone build recipe now retains notification drawables, matching the retention already present in the exact Auto APK tested above.
 
 ## Limits
 
