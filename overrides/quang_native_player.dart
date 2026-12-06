@@ -8,6 +8,7 @@ import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 import '../models/channel.dart';
 import 'quang_web_screen.dart';
 import 'quang_vtv_source.dart';
+import '../services/background_audio_service.dart';
 
 /// Public, anonymous HLS fallbacks. No credentials or signed URLs.
 class QuangNativePlayer extends StatefulWidget {
@@ -38,8 +39,22 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   double lastAudibleVolume = 1;
   bool fullscreen = false;
   bool manualFullscreen = false;
-  bool resumed = true;
+  bool resumed = false;
+  bool backgroundEnabled = false;
+  Future<void> lifecycleWork = Future<void>.value();
+  bool get backgroundAllowed => widget.channel.country != 'Private';
+  Future<void> _loadBackgroundPreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted && backgroundAllowed) setState(() => backgroundEnabled = prefs.getBool('quangtv_background_audio') ?? false);
+  }
+  Future<void> _toggleBackground() async {
+    setState(() => backgroundEnabled = !backgroundEnabled);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('quangtv_background_audio', backgroundEnabled);
+    _revealControls();
+  }
   bool controlsVisible = true;
+  double collapseDrag = 0;
   Timer? controlsTimer;
   VideoPlayerController? controller;
   VlcPlayerController? vlc;
@@ -102,9 +117,12 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   @override
   void initState() {
     super.initState();
+    resumed = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     volume = widget.startMuted ? 0 : 1;
+    controlsVisible = !widget.embedded;
     _scheduleControlsHide();
+    _loadBackgroundPreference();
     _initializePlayback();
     watchdog = Timer.periodic(const Duration(seconds: 1), (_) => _watch());
   }
@@ -139,20 +157,58 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!widget.embedded) return;
+    if (state == AppLifecycleState.inactive) return;
     resumed = state == AppLifecycleState.resumed;
     _applyActivity();
   }
 
-  Future<void> _applyActivity() async {
+  Future<void> _applyActivity() {
+    lifecycleWork = lifecycleWork.catchError((Object _) {}).then((_) => _syncActivity());
+    return lifecycleWork;
+  }
+  Future<void> _syncActivity() async {
+    if (!mounted) return;
+    final handler = BackgroundAudioHandler.instance;
     try {
+      if (!resumed && widget.active && backgroundAllowed && backgroundEnabled && !userPaused && handler != null) {
+        if (handler.ownedBy(this) && handler.isBackgroundActive) return;
+        final video = controller;
+        final native = vlc;
+        if (video?.value.isInitialized != true && native?.value.isInitialized != true) return;
+        if (usingVlc ? native?.value.isPlaying != true : video?.value.isPlaying != true) return;
+        if (video != null) {
+          handler.attachPlayback(owner: this, controller: video,
+            playing: () => video.value.isPlaying, position: () => video.value.position,
+            play: video.play, pause: video.pause, name: widget.channel.name, category: widget.channel.country);
+        } else if (native != null) {
+          handler.attachPlayback(owner: this, controller: native,
+            playing: () => native.value.isPlaying, position: () => native.value.position,
+            play: native.play, pause: native.pause, name: widget.channel.name, category: widget.channel.country);
+        }
+        handler.activateAttachedBackground();
+        return;
+      }
+      if (handler != null && handler.ownedBy(this)) {
+        final continuePlaying = handler.isBackgroundActive && handler.playbackState.value.playing;
+        final position = handler.backgroundPosition;
+        final sameController = handler.controllerBackground;
+        await handler.deactivateBackgroundAudio(resumeVideo: false);
+        handler.detachController(owner: this);
+        if (!mounted) return;
+        userPaused = !continuePlaying;
+        if (!sameController && position > Duration.zero) {
+          if (controller?.value.isInitialized == true) await controller?.seekTo(position);
+          if (vlc?.value.isInitialized == true) await vlc?.seekTo(position);
+        }
+      }
+      if (!mounted) return;
       if (controller?.value.isInitialized == true) {
         if (shouldPlay) { await controller?.play(); } else { await controller?.pause(); }
       }
       if (vlc?.value.isInitialized == true) {
         if (shouldPlay) { await vlc?.play(); } else { await vlc?.pause(); }
       }
-    } catch (_) { /* A channel switch can dispose the old controller. */ }
+    } catch (_) { /* A source switch can dispose the previous controller. */ }
   }
 
   void toggleFullscreen() => _toggleFullscreen();
@@ -160,7 +216,8 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   void _toggleFullscreen() {
     final next = !fullscreen;
     manualFullscreen = next;
-    setState(() => fullscreen = next);
+    controlsTimer?.cancel();
+    setState(() { fullscreen = next; controlsVisible = false; });
     widget.onFullscreenChanged?.call(next);
     SystemChrome.setEnabledSystemUIMode(next ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
     if (!next && MediaQuery.orientationOf(context) == Orientation.landscape) {
@@ -536,6 +593,10 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
         url.toLowerCase().contains('.m3u8?');
     final player = VideoPlayerController.networkUrl(
       uri,
+      // This widget owns pause/handoff/resume, including user Stop. The plugin's
+      // separate lifecycle observer would pause before our handoff and can
+      // auto-resume a video the user stopped through notification controls.
+      videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
       formatHint: isHls ? VideoFormat.hls : null,
       httpHeaders: {
         'User-Agent': 'QuangTV/1.3 Android Media3',
@@ -641,6 +702,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    BackgroundAudioHandler.instance?.detachController(owner: this);
     fallbackGeneration++;
     generation++;
     controlsTimer?.cancel();
@@ -655,6 +717,12 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
 
   Widget _volumeControl() => Row(
     children: [
+      if (backgroundAllowed)
+        TextButton(
+          key: const ValueKey('player-background-audio'),
+          onPressed: _toggleBackground,
+          child: Text(backgroundEnabled ? 'Nền: Bật' : 'Phát nền'),
+        ),
       IconButton(
         key: const ValueKey('player-mute'),
         tooltip: volume == 0 ? 'Bật tiếng' : 'Tắt tiếng',
@@ -739,13 +807,18 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onTap: _toggleControls,
+                  onVerticalDragStart: widget.embedded && fullscreen ? (_) { collapseDrag = 0; } : null,
+                  onVerticalDragUpdate: widget.embedded && fullscreen ? (details) { collapseDrag += details.delta.dy; } : null,
+                  onVerticalDragEnd: widget.embedded && fullscreen ? (details) {
+                    if (collapseDrag > 65 || (details.primaryVelocity ?? 0) > 300) _toggleFullscreen();
+                  } : null,
                   onDoubleTapDown: (details) {
                     final width = MediaQuery.sizeOf(context).width;
                     _seekRelative(details.localPosition.dx < width / 2 ? -10 : 10);
                   },
                 ),
               ),
-              if (loading && visible)
+              if (loading && (visible || widget.embedded))
                 const Center(child: CircularProgressIndicator()),
               if (error != null)
                 Center(

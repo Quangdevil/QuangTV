@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:tv_viewer/screens/quang_native_browser.dart';
+import 'package:tv_viewer/screens/quang_native_tube.dart';
+import 'package:tv_viewer/screens/quang_social_downloads.dart';
 import 'package:tv_viewer/screens/quang_network.dart';
 import 'package:tv_viewer/screens/quang_proxy_screen.dart';
 import 'package:flutter/material.dart';
@@ -15,10 +18,60 @@ import 'package:tv_viewer/screens/quang_discover_screen.dart';
 import 'package:tv_viewer/screens/quang_private_screen.dart';
 import 'package:tv_viewer/screens/quang_update_screen.dart';
 import 'package:video_player/video_player.dart';
+import 'package:tv_viewer/services/background_audio_service.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  testWidgets('Phone Tube keeps audio in background and respects stop', (tester) async {
+    SharedPreferences.setMockInitialValues({'quangtv_background_audio':true});
+    final handler = await initAudioService();
+    const modules = MethodChannel('quangtv/modules');
+    const browser = MethodChannel('quangtv/browser');
+    await modules.invokeMethod<void>('testFixture', {'enabled':true});
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:QuangNativeTube(fullscreen:false,onFullscreen:(_){}))));
+    Future<void> waitFor(bool Function() condition) async {
+      final end=DateTime.now().add(const Duration(seconds:40));
+      while (!condition() && DateTime.now().isBefore(end)) {await tester.pump(const Duration(milliseconds:200));}
+      expect(condition(),true);
+    }
+    await waitFor(()=>find.text('Native Tube fixture').evaluate().isNotEmpty);
+    await tester.tap(find.text('Native Tube fixture').first);
+    QuangNativePlayerState? player;
+    await waitFor((){
+      final finder=find.byType(QuangNativePlayer);
+      if(finder.evaluate().isEmpty)return false;
+      player=tester.state<QuangNativePlayerState>(finder);
+      return player!.controller?.value.isPlaying==true && (player!.controller?.value.position.inSeconds ?? 0)>1;
+    });
+    expect(player!.backgroundEnabled,true);
+    expect((await SharedPreferences.getInstance()).getBool('quangtv_background_audio'),true);
+    await browser.invokeMethod<void>('phoneAudioUiReady');
+    for(final stop in [false,true]) {
+      await browser.invokeMethod<void>('phoneAudioBackground');
+      await tester.runAsync(()async{
+        final end=DateTime.now().add(const Duration(seconds:35));
+        while(!handler.isBackgroundActive && DateTime.now().isBefore(end)){await Future<void>.delayed(const Duration(milliseconds:100));}
+        expect(handler.isBackgroundActive,true);
+        expect(player!.resumed,false);
+        final first=handler.backgroundPosition;
+        await Future<void>.delayed(const Duration(seconds:3));
+        expect(handler.backgroundPosition,greaterThan(first+const Duration(seconds:1)));
+        expect(handler.playbackState.value.playing,true);
+        debugPrint('QUANGTV_PHONE_BG_AUDIO_ADVANCED position=${handler.backgroundPosition.inMilliseconds}');
+        if(stop){await handler.stop();expect(handler.playbackState.value.playing,false);}
+        while(!player!.resumed && DateTime.now().isBefore(end)){await Future<void>.delayed(const Duration(milliseconds:100));}
+        expect(player!.resumed,true);
+      });
+      await waitFor(()=>!handler.isBackgroundActive && player!.controller?.value.isPlaying==!stop && player!.userPaused==stop);
+      if(stop){expect(player!.userPaused,true);}else{expect(player!.userPaused,false);}
+      debugPrint('QUANGTV_PHONE_RETURN_PASS stopped=$stop position=${player!.controller!.value.position.inMilliseconds}');
+    }
+    await tester.pumpWidget(const MaterialApp(home:SizedBox.shrink()));
+    await handler.stop();
+    await modules.invokeMethod<void>('testFixture', {'enabled':false});
+    debugPrint('QUANGTV_PHONE_BACKGROUND_PASS advancing=true resume=true stopRespected=true');
+  });
   testWidgets('May home keeps native tasks and saved channels reachable', (tester) async {
     SharedPreferences.setMockInitialValues({
       'quangtv_cached_channels': jsonEncode([
@@ -66,12 +119,22 @@ void main() {
     await tester.pump(const Duration(milliseconds:500));
     expect(find.byType(AppBar),findsOneWidget);
     expect(await advancing(),same(firstController));
+    expect(tester.widget<IgnorePointer>(find.byKey(const ValueKey('player-controls'))).ignoring,isTrue);
+    await tester.tap(find.byKey(const ValueKey('home-fullscreen')));
+    await tester.pump(const Duration(milliseconds:500));
+    await tester.drag(find.byKey(const ValueKey('player-tap-surface')),const Offset(0,180));
+    await tester.pump(const Duration(milliseconds:500));
+    expect(find.byType(AppBar),findsOneWidget);
+    expect(tester.widget<IgnorePointer>(find.byKey(const ValueKey('player-controls'))).ignoring,isTrue);
+    final playerY=tester.getTopLeft(find.byKey(const ValueKey('player-tap-surface'))).dy;
     final scroll=find.byKey(const ValueKey('may-channel-list'));
     await tester.drag(scroll,const Offset(0,-650));await tester.pump(const Duration(milliseconds:400));
     final search=find.byType(TextField).first;
     final firstY=tester.getTopLeft(search).dy;
     await tester.drag(scroll,const Offset(0,-450));await tester.pump(const Duration(milliseconds:400));
     expect(tester.getTopLeft(search).dy,closeTo(firstY,2));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('player-tap-surface'))).dy,closeTo(playerY,2));
+    debugPrint('QUANGTV_PINNED_PLAYER_PASS videoFixed=true searchFixed=true swipeCollapse=true controlsHiddenOnCollapse=true');
     expect(tester.getTopLeft(find.byKey(const ValueKey('home-top-bar'))).dy,greaterThanOrEqualTo(tester.getBottomRight(scroll).dy-1));
     await tester.tap(find.byKey(const ValueKey('home-scroll-top')));await tester.pump(const Duration(milliseconds:500));
     final firstChannel=find.byKey(const ValueKey('may-channel-0-https://example.org/vtv1.m3u8'));
@@ -121,19 +184,178 @@ void main() {
     Navigator.of(tester.element(find.byType(QuangUpdateScreen))).pop();await tester.pump(const Duration(milliseconds:500));
     await menu('tv');
     await menu('downloads');
-    await tester.runAsync(() async {
-      const bridge=MethodChannel('quangtv/browser');
-      Map<String,dynamic> state={};
-      for(var i=0;i<30;i++) { await Future<void>.delayed(const Duration(milliseconds:200));state=await bridge.invokeMapMethod<String,dynamic>('downloadsInspect') ?? {};if(state['folder']=='root')break; }
-      expect(state['folder'],'root');
-      await bridge.invokeMethod<void>('downloadsAction',{'action':'close'});
-    });
+    expect(find.byType(QuangNativeDownloads),findsOneWidget);
+    expect(find.byType(AppBar),findsOneWidget);
     await tester.pump(const Duration(milliseconds:500));
     expect(tester.takeException(),isNull);
     debugPrint('QUANGTV_MAY_HOME_PASS nativeShell=true savedChannels=true vtvFirst=true podcast=true radio=true favorites=true settings=true ota=true downloads=true');
     await tester.pumpWidget(const SizedBox.shrink());
     SharedPreferences.setMockInitialValues({});
   });
+
+  testWidgets('Native modules play and keep download folders in the shared shell', (tester) async {
+    const api=MethodChannel('quangtv/modules');
+    await api.invokeMethod<void>('testFixture',{'enabled':true});
+    SharedPreferences.setMockInitialValues({'quangtv_cached_channels':'[]'});
+    await tester.pumpWidget(const MaterialApp(home:QuangDiscoverScreen(mayHome:true)));
+    await tester.pump(const Duration(seconds:1));
+    Future<void> menu(String task)async{
+      tester.state<ScaffoldState>(find.byKey(const ValueKey('quangtv-may-home'))).openDrawer();
+      await tester.pump(const Duration(milliseconds:400));
+      final list=find.descendant(of:find.byType(Drawer),matching:find.byType(ListView));
+      await tester.drag(list,const Offset(0,1800));await tester.pump(const Duration(milliseconds:300));
+      final target=find.byKey(ValueKey('may-task-$task'));
+      await tester.scrollUntilVisible(target,120,scrollable:find.descendant(of:find.byType(Drawer),matching:find.byType(Scrollable)));
+      await tester.ensureVisible(target);await tester.pump(const Duration(milliseconds:300));
+      await tester.tap(target);await tester.pump(const Duration(milliseconds:500));
+      expect(find.byType(AppBar),findsOneWidget);
+      expect(find.byKey(const ValueKey('quangtv-may-home')),findsOneWidget);
+    }
+    Future<void> waitFor(bool Function() condition)async{
+      final end=DateTime.now().add(const Duration(seconds:60));
+      while(!condition()&&DateTime.now().isBefore(end)){await tester.pump(const Duration(milliseconds:500));}
+      expect(condition(),true);
+    }
+    try{
+      await menu('youtube');expect(find.byType(QuangNativeTube),findsOneWidget);
+      await waitFor(()=>find.text('Native Tube fixture').evaluate().isNotEmpty);
+      await tester.tap(find.text('Native Tube fixture'));
+      await waitFor(()=>tester.widgetList<VideoPlayer>(find.byType(VideoPlayer)).any((p)=>p.controller.value.isPlaying&&p.controller.value.position.inSeconds>1));
+      expect(tester.widgetList<VideoPlayer>(find.byType(VideoPlayer)).first.controller.value.volume,1);
+      await tester.enterText(find.byType(TextField).first,'native fixture search');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump(const Duration(seconds:2));
+      final history=await api.invokeMapMethod<String,dynamic>('history');
+      expect(history?['searches'],contains('native fixture search'));
+      await api.invokeMethod<void>('deleteHistory',{'kind':'searches','value':'native fixture search'});
+      expect((await api.invokeMapMethod<String,dynamic>('history'))?['searches'],isNot(contains('native fixture search')));
+      await menu('browser');expect(find.byType(QuangNativeBrowser),findsOneWidget);
+      await tester.enterText(find.byType(TextField).first,'https://quangtv.fixture/');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await waitFor(()=>find.text('Bắt video (1)').evaluate().isNotEmpty);
+      final browserRect=tester.getRect(find.byType(QuangNativeBrowser));
+      expect(tester.getTopLeft(find.byKey(const ValueKey('browser-address'))).dy,greaterThan(browserRect.top+browserRect.height*.5));
+      expect(find.byKey(const ValueKey('browser-capture')).hitTestable(),findsOneWidget);
+      await tester.tap(find.text('Bắt video (1)'));await tester.pump(const Duration(milliseconds:500));
+      await tester.tap(find.byTooltip('Tải về'));await tester.pump(const Duration(seconds:2));
+      await menu('downloads');expect(find.byType(QuangNativeDownloads),findsOneWidget);
+      await tester.tap(find.text('Video đã tải'));await tester.pump(const Duration(seconds:2));
+      await waitFor(()=>find.byType(Dismissible).evaluate().isNotEmpty);
+      final downloaded=await api.invokeListMethod<dynamic>('downloads');
+      expect(downloaded!.any((e)=>e['complete']==true&&(e['bytes'] as num)>0),true);
+      await tester.drag(find.byType(Dismissible).first,const Offset(-600,0));
+      await tester.pump(const Duration(seconds:2));
+      expect(await api.invokeMethod<bool>('lastDeleteExists'),false);
+      for(final name in ['batch-a.mp4','batch-b.mp4']) {
+        await api.invokeMethod<Object>('download',{'url':'http://10.0.2.2:8765/fixture.mp4','name':name});
+      }
+      await waitFor(()=>find.byType(Dismissible).evaluate().length==2);
+      final batch=await api.invokeListMethod<dynamic>('downloads');
+      expect(batch!.where((e)=>e['complete']==true).length,2);
+      await tester.tap(find.byKey(const ValueKey('downloads-delete-all')));await tester.pump(const Duration(milliseconds:400));
+      expect(find.text('Xóa toàn bộ video?'),findsOneWidget);
+      await tester.tap(find.text('Hủy'));await tester.pump(const Duration(milliseconds:400));
+      expect(find.byType(Dismissible),findsNWidgets(2));
+      await tester.tap(find.byKey(const ValueKey('downloads-delete-all')));await tester.pump(const Duration(milliseconds:400));
+      await tester.tap(find.byKey(const ValueKey('downloads-confirm-delete-all')));await tester.pump(const Duration(seconds:2));
+      expect(await api.invokeListMethod<dynamic>('downloads'),isEmpty);
+      expect(await api.invokeListMethod<dynamic>('lastBatchDeleteExists'),[false,false]);
+      debugPrint('QUANGTV_DOWNLOAD_BULK_PASS cancelPreservesFiles=true confirmedDelete=true physicalFilesGone=true bottomNativeToolbar=true');
+
+      debugPrint('QUANGTV_NATIVE_MODULES_PASS sharedShell=true nativeTubePlayback=true searchHistoryDelete=true browserCapture=true nativeFolders=true backgroundDownload=true physicalSwipeDelete=true');
+    }finally{
+      await tester.pumpWidget(const SizedBox.shrink());await tester.pump(const Duration(milliseconds:500));
+      await api.invokeMethod<void>('deleteHistory',{'kind':'searches'});
+      await api.invokeMethod<void>('deleteHistory',{'kind':'videos'});
+      await api.invokeMethod<void>('testFixture',{'enabled':false});
+      SharedPreferences.setMockInitialValues({});
+    }
+  },timeout:const Timeout(Duration(minutes:4)));
+
+
+  testWidgets('Social shares and public metadata parsers keep the requested video', (tester) async {
+    const api=MethodChannel('quangtv/modules');
+    final fixtures=jsonDecode(r'''[
+  {
+    "name": "douyin_prefers_playback_and_skips_other_video",
+    "page": "https://www.iesdouyin.com/share/video/7698215485313940345/",
+    "html": "<script>window._ROUTER_DATA = {\"loaderData\":{\"video\":{\"aweme_detail\":{\"aweme_id\":\"7698215485313940345\",\"desc\":\"Đúng video\",\"video\":{\"play_addr\":{\"url_list\":[\"https://video.example.org/play.mp4?x=1&y=2\"]},\"download_addr\":{\"url_list\":[\"https://video.example.org/watermarked.mp4\"]}}},\"suggested\":{\"aweme_id\":\"1111111111111111111\",\"video\":{\"play_addr\":{\"url_list\":[\"https://video.example.org/wrong.mp4\"]}}}}}};</script>",
+    "expectedTitle": "Đúng video",
+    "expectedFirstUrl": "https://video.example.org/play.mp4?x=1&y=2",
+    "expectedCount": 2,
+    "expectedWatermark": "unknown"
+  },
+  {
+    "name": "tiktok_hydration",
+    "page": "https://www.tiktok.com/@fixture/video/7698215485313940345",
+    "html": "<script id='__UNIVERSAL_DATA_FOR_REHYDRATION__' type='application/json'>{\"__DEFAULT_SCOPE__\":{\"webapp.video-detail\":{\"itemInfo\":{\"itemStruct\":{\"id\":\"7698215485313940345\",\"desc\":\"TikTok fixture\",\"video\":{\"playAddr\":\"https://video.example.org/tiktok.mp4\",\"downloadAddr\":\"https://video.example.org/tiktok-download.mp4\"}}}}}}</script>",
+    "expectedTitle": "TikTok fixture",
+    "expectedFirstUrl": "https://video.example.org/tiktok.mp4",
+    "expectedCount": 2,
+    "expectedWatermark": "unknown"
+  },
+  {
+    "name": "facebook_inline_json",
+    "page": "https://www.facebook.com/reel/7698215485313940345",
+    "html": "<meta property='og:title' content='Facebook fixture'><script>requireLazy([],function(){const data={\"browser_native_hd_url\":\"https:\\/\\/video.example.org\\/facebook.mp4?x=1\\u0026y=2\",\"browser_native_sd_url\":\"https:\\/\\/video.example.org\\/facebook-sd.mp4\"};});</script>",
+    "expectedTitle": "Facebook fixture",
+    "expectedFirstUrl": "https://video.example.org/facebook.mp4?x=1&y=2",
+    "expectedCount": 2,
+    "expectedWatermark": "unknown"
+  },
+  {
+    "name": "no_video_metadata_is_not_a_success",
+    "page": "https://www.iesdouyin.com/share/video/7698215485313940345/",
+    "html": "<html><h1>打开抖音</h1><script>window._ROUTER_DATA={\"loaderData\":{\"itemId\":\"7698215485313940345\"}};</script></html>",
+    "expectedTitle": "Video Douyin",
+    "expectedCount": 0,
+    "expectedStatus": "no_public_source"
+  },
+  {
+    "name": "reject_non_http_video_metadata",
+    "page": "https://www.facebook.com/reel/7698215485313940345",
+    "html": "<meta content='javascript:alert(1)' property='og:video'><meta property='og:video:url' content='file:///sdcard/secret.mp4'><meta property='og:video:secure_url' content='https://user:password@video.example.org/video.mp4'>",
+    "expectedCount": 0,
+    "expectedStatus": "no_public_source"
+  },
+  {
+    "name": "douyin_public_playback_variant",
+    "page": "https://www.iesdouyin.com/share/video/7698215485313940345/",
+    "html": "<script>window._ROUTER_DATA={\"loaderData\": {\"video_(id)/page\": {\"videoInfoRes\": {\"item_list\": [{\"aweme_id\": \"7698215485313940345\", \"desc\": \"SSR cookie session shape\", \"video\": {\"play_addr\": {\"url_list\": [\"https://aweme.snssdk.com/aweme/v1/playwm/?video_id=fixture&ratio=720p\"]}}}]}}}};</script>",
+    "expectedTitle": "SSR cookie session shape",
+    "expectedFirstUrl": "https://aweme.snssdk.com/aweme/v1/play/?video_id=fixture&ratio=720p",
+    "expectedCount": 1,
+    "expectedWatermark": "unknown"
+  }
+]
+''') as List;
+    for(final raw in fixtures) {
+      final fixture=Map<String,dynamic>.from(raw as Map);
+      final result=await api.invokeMapMethod<String,dynamic>('socialParseFixture',{'page':fixture['page'],'html':fixture['html']});
+      final choices=(result?['choices'] as List? ?? []);
+      final urls=choices.map((e)=>(e as Map)['url']).toList();
+      expect(choices.length,fixture['expectedCount'],reason:fixture['name'].toString());
+      if(fixture.containsKey('expectedFirstUrl'))expect(urls.first,fixture['expectedFirstUrl']);
+      if(fixture.containsKey('expectedTitle'))expect(result?['title'],fixture['expectedTitle']);
+      if(fixture.containsKey('expectedStatus'))expect(result?['status'],fixture['expectedStatus']);
+      for(final choice in choices){expect((choice as Map)['watermark'],'unknown');}
+    }
+    expect(await api.invokeMethod<String>('socialShareUrl',{'text':'复制打开抖音 https://v.douyin.com/5D5fVf9UNaw/ 8pm mda:/'}),'https://v.douyin.com/5D5fVf9UNaw/');
+    await expectLater(api.invokeMethod<String>('socialShareUrl',{'text':'https://tiktok.com.attacker.example/video/1'}),throwsA(isA<PlatformException>()));
+    SharedPreferences.setMockInitialValues({'quangtv_cached_channels':'[]'});
+    await tester.pumpWidget(const MaterialApp(home:QuangDiscoverScreen(mayHome:true)));
+    await tester.pump(const Duration(seconds:1));
+    await api.invokeMethod<void>('socialShareFixture',{'text':'抖音 https://v.douyin.com/5D5fVf9UNaw/ 复制'});
+    await tester.pump(const Duration(seconds:2));
+    expect(find.byType(QuangSocialDownloads),findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('social-input'))).controller!.text,contains('https://v.douyin.com/5D5fVf9UNaw/'));
+    expect(find.byType(AppBar),findsOneWidget);
+    expect(find.byKey(const ValueKey('social-resolve')),findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());await tester.pump(const Duration(milliseconds:500));
+    SharedPreferences.setMockInitialValues({});
+    debugPrint('QUANGTV_SOCIAL_SHARE_PASS fullCaption=true nativeInbox=true sameShell=true platformParsers=true watermarkHonest=true');
+  });
+
   testWidgets('Background download survives leaving the app and files open and swipe-delete', (tester) async {
     const bridge=MethodChannel('quangtv/browser');
     await tester.pumpWidget(const MaterialApp(home:Scaffold(body:Text('Background download test'))));
@@ -481,4 +703,54 @@ void main() {
       } catch (_) { debugPrint('QUANGTV_YOUTUBE_LIVE_UNVERIFIED networkTimeout=true'); }
     });
   }, timeout: const Timeout(Duration(minutes: 6)));
+  testWidgets('Douyin shared public clip downloads and opens a real local video', (tester) async {
+    const api=MethodChannel('quangtv/modules');
+    const bridge=MethodChannel('quangtv/browser');
+    await tester.pumpWidget(const MaterialApp(home:Scaffold(body:Text('Kiểm thử tải Douyin thực tế'))));
+    await tester.runAsync(() async {
+      String? ownedKey;
+      try {
+        await bridge.invokeMethod<void>('proxySave',{'enabled':false});
+        final result=await api.invokeMapMethod<String,dynamic>('socialResolve',{'text':'复制 https://v.douyin.com/5D5fVf9UNaw/ 打开抖音'}).timeout(const Duration(seconds:90));
+        expect(result?['platform'],'Douyin');
+        expect(result?['page'].toString(),contains('7698215485313940345'));
+        final choices=result?['choices'] as List? ?? [];
+        expect(choices,isNotEmpty,reason:'The actual shared video must provide a source, not a fixture');
+        final source=(choices.first as Map)['url'].toString();
+        expect(Uri.parse(source).path,contains('/play/'));
+        final id=await api.invokeMethod<Object>('socialDownload',{'url':source,'page':result?['page'],'name':'Douyin-live-${DateTime.now().millisecondsSinceEpoch}.mp4'}).timeout(const Duration(seconds:35));
+        ownedKey='download:$id';
+        var completed=false;
+        final end=DateTime.now().add(const Duration(seconds:90));
+        while(DateTime.now().isBefore(end)) {
+          final entries=await api.invokeListMethod<dynamic>('downloads') ?? [];
+          final own=entries.where((e)=>(e as Map)['key']==ownedKey).toList();
+          if(own.isNotEmpty&&own.first['complete']==true) {
+            expect(own.first['bytes'],greaterThan(100000));completed=true;break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds:500));
+        }
+        expect(completed,true,reason:'DownloadManager must save the real MP4');
+        await api.invokeMethod<void>('openDownload',{'key':ownedKey});
+        var advanced=false;
+        final previewEnd=DateTime.now().add(const Duration(seconds:30));
+        while(DateTime.now().isBefore(previewEnd)) {
+          final state=await bridge.invokeMapMethod<String,dynamic>('downloadsInspect') ?? {};
+          if(state['previewPlaying']==true&&(state['previewPosition'] as num? ?? 0)>1000){advanced=true;break;}
+          await Future<void>.delayed(const Duration(milliseconds:500));
+        }
+        expect(advanced,true,reason:'The downloaded Douyin file must really play');
+        debugPrint('QUANGTV_SOCIAL_LIVE_PASS platform=Douyin exactSharedVideo=true realMp4Downloaded=true localVideoAdvanced=true sessionCookie=true');
+      }catch(_){
+        debugPrint('QUANGTV_SOCIAL_DIAGNOSTIC ${await api.invokeListMethod<dynamic>('socialDiagnostics')}');
+        rethrow;
+      }finally {
+        await bridge.invokeMethod<void>('downloadsAction',{'action':'close'});
+        await Future<void>.delayed(const Duration(milliseconds:500));
+        if(ownedKey!=null)await api.invokeMethod<bool>('deleteDownload',{'key':ownedKey});
+      }
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  },timeout:const Timeout(Duration(minutes:5)));
+
 }

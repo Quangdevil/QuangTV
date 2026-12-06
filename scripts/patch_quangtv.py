@@ -6,6 +6,8 @@ shutil.copyfile('overrides/quang_auto_channels.dart', 'upstream/flutter_app/lib/
 shutil.copyfile('tests/quang_auto_channels_test.dart', 'upstream/flutter_app/test/quang_auto_channels_test.dart')
 shutil.copyfile('overrides/quang_discover_screen.dart', 'upstream/flutter_app/lib/screens/quang_discover_screen.dart')
 shutil.copyfile('overrides/quang_may_shell.dart', 'upstream/flutter_app/lib/screens/quang_may_shell.dart')
+for module in ['quang_native_browser.dart','quang_native_tube.dart','quang_social_downloads.dart']:
+    shutil.copyfile('overrides/'+module,'upstream/flutter_app/lib/screens/'+module)
 shutil.copyfile('overrides/quang_private_screen.dart', 'upstream/flutter_app/lib/screens/quang_private_screen.dart')
 shutil.copyfile('overrides/quang_web_screen.dart', 'upstream/flutter_app/lib/screens/quang_web_screen.dart')
 shutil.copyfile('overrides/quang_vtv_source.dart', 'upstream/flutter_app/lib/screens/quang_vtv_source.dart')
@@ -147,6 +149,8 @@ gradle = Path('upstream/flutter_app/android/app/build.gradle')
 gradle_source = gradle.read_text()
 assert 'applicationId "app.tvviewer.player"' in gradle_source
 gradle_source = gradle_source.replace('applicationId "app.tvviewer.player"', 'applicationId "com.quangduren.quangtv"', 1)
+gradle_source = gradle_source.replace('compileSdk 35', 'compileSdk 36', 1)
+gradle_source = gradle_source.replace('namespace "app.tvviewer.player"', 'namespace "app.tvviewer.player"\n    ndkVersion "28.2.13676358"', 1)
 # The release APK must always use a persistent private keystore, never a fallback debug key.
 gradle_source = gradle_source.replace(
     'signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug',
@@ -278,7 +282,7 @@ activity.write_text(kotlin.replace('class MainActivity: FlutterActivity()',
 # Replace both full-width and compact Map actions with the same browser route.
 shutil.copyfile('overrides/quang_browser_screen.dart', 'upstream/flutter_app/lib/screens/quang_browser_screen.dart')
 shutil.copyfile('overrides/QuangBrowserActivity.kt', activity.parent / 'QuangBrowserActivity.kt')
-for source in ['QuangDownloads.kt', 'QuangDownloadService.kt', 'QuangDownloadsActivity.kt']:
+for source in ['QuangModuleApi.kt', 'QuangSocial.kt', 'QuangDownloads.kt', 'QuangDownloadService.kt', 'QuangDownloadsActivity.kt']:
     shutil.copyfile('overrides/' + source, activity.parent / source)
 s = home.read_text().replace("import 'map_screen.dart';", "import 'quang_browser_screen.dart';")
 s = s.replace('const MapScreen()', 'const QuangBrowserScreen()').replace('Icons.map', 'Icons.public')
@@ -289,6 +293,10 @@ marker = 'class MainActivity: com.ryanheise.audioservice.AudioServiceActivity() 
 assert marker in kotlin
 bridge = '''
     private var browserReply: MethodChannel.Result? = null
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
     override fun onPostResume() {
         super.onPostResume()
         if (!QuangYouTube.running && QuangDownloads.prefs(this).contains("youtube_pending_choice")) {
@@ -309,7 +317,8 @@ bridge = '''
     }
 '''
 kotlin = kotlin.replace(marker, marker + bridge, 1)
-browser = '''        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quangtv/browser").setMethodCallHandler { call, result ->
+browser = '''        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quangtv/modules").setMethodCallHandler { call, result -> QuangModuleApi.handle(this,call,result) }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quangtv/browser").setMethodCallHandler { call, result ->
             if (call.method == "dnsStatus") {
                 try {
                     val mode = android.provider.Settings.Global.getString(contentResolver, "private_dns_mode")
@@ -336,6 +345,8 @@ browser = '''        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "
                 }
             } else if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                 when (call.method) {
+                    "phoneAudioUiReady" -> { android.util.Log.i("QuangPhoneAudioTest","QUANGTV_PHONE_UI_READY"); result.success(null) }
+                    "phoneAudioBackground" -> { android.util.Log.i("QuangPhoneAudioTest","QUANGTV_PHONE_BACKGROUND_REQUEST"); moveTaskToBack(true); result.success(null) }
                     "homeSnapshot" -> { android.util.Log.i("QuangDownloadTest","QUANGTV_MAY_HOME_READY"); result.success(null) }
                     "inspect" -> result.success(QuangBrowserActivity.inspect())
                     "downloadsInspect" -> result.success(QuangDownloadsActivity.inspect())
@@ -487,3 +498,21 @@ may_assets.mkdir(parents=True, exist_ok=True)
 shutil.copyfile('overrides/quang_may_gestures.js', may_assets / 'quang_may_gestures.js')
 
 shutil.copyfile('overrides/QuangBrowserTestHooks.kt', activity.parent / 'QuangBrowserTestHooks.kt')
+
+# Receive the original text share, including platform captions, without clipboard polling.
+import xml.etree.ElementTree as ET
+ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+android_ns = '{http://schemas.android.com/apk/res/android}'
+root = ET.fromstring(manifest.read_text())
+main_activity = next(node for node in root.iter('activity') if node.get(android_ns+'name') == '.MainActivity')
+share_filter = ET.SubElement(main_activity, 'intent-filter')
+ET.SubElement(share_filter, 'action', {android_ns+'name': 'android.intent.action.SEND'})
+ET.SubElement(share_filter, 'category', {android_ns+'name': 'android.intent.category.DEFAULT'})
+ET.SubElement(share_filter, 'data', {android_ns+'mimeType': 'text/plain'})
+manifest.write_text(ET.tostring(root, encoding='unicode'))
+
+# Media controls/notification icons are resolved by Dart-provided names. Keep
+# them in every minified phone build, including the integration APK.
+media_raw = Path('upstream/flutter_app/android/app/src/main/res/raw')
+media_raw.mkdir(parents=True, exist_ok=True)
+(media_raw / 'quangtv_media_keep.xml').write_text('<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/audio_service_*,@drawable/ic_notification" />')

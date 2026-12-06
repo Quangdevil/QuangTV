@@ -107,7 +107,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
             public void onSeekTo(long pos){if(webMode&&webMedia!=null)webMedia.seekTo(pos/1000.0,false);else withLegacy(()->legacyController.getTransportControls().seekTo(pos));}
             public void onSkipToNext(){if(webMode&&webMedia!=null)webMedia.nextTrack();else withLegacy(()->legacyController.getTransportControls().skipToNext());}
             public void onSkipToPrevious(){if(webMode&&webMedia!=null)webMedia.previousTrack();else withLegacy(()->legacyController.getTransportControls().skipToPrevious());}
-            public void onPlayFromMediaId(String id,Bundle extras){if(webMode&&webMedia!=null&&("gecko:"+ownerToken).equals(id)){webMedia.play();return;}withLegacy(()->legacy.getItem(id,new MediaBrowser.ItemCallback(){
+            public void onPlayFromMediaId(String id,Bundle extras){if(!webMode&&legacyController!=null&&legacyController.getMetadata()!=null&&java.util.Objects.equals(id,legacyController.getMetadata().getString(MediaMetadata.METADATA_KEY_MEDIA_ID))){legacyController.getTransportControls().play();return;}if(webMode&&webMedia!=null&&("gecko:"+ownerToken).equals(id)){webMedia.play();return;}withLegacy(()->legacy.getItem(id,new MediaBrowser.ItemCallback(){
                 public void onItemLoaded(MediaBrowser.MediaItem item){if(item==null||!item.isPlayable())return;
                     if(retained!=null)retained.selectCarChannel(String.valueOf(item.getDescription().getTitle()));
                     else {webMode=false;legacyController.getTransportControls().playFromMediaId(id,extras);}
@@ -117,7 +117,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         legacy=new MediaBrowser(this,new ComponentName(this,"com.ryanheise.audioservice.AudioService"),new MediaBrowser.ConnectionCallback(){
             public void onConnected(){legacyController=new MediaController(QuangCarMediaService.this,legacy.getSessionToken());
                 legacyController.registerCallback(new MediaController.Callback(){
-                    public void onPlaybackStateChanged(PlaybackState state){if(!webMode&&state!=null){system.setActive(state.getState()!=PlaybackState.STATE_NONE&&state.getState()!=PlaybackState.STATE_STOPPED);system.setPlaybackState(state);}}
+                    public void onPlaybackStateChanged(PlaybackState state){if(state!=null&&state.getState()==PlaybackState.STATE_PLAYING&&webMode){stopWeb();webMode=false;system.setMetadata(legacyController.getMetadata());}if(!webMode&&state!=null){system.setActive(state.getState()!=PlaybackState.STATE_NONE&&state.getState()!=PlaybackState.STATE_STOPPED);system.setPlaybackState(state);}}
                     public void onMetadataChanged(MediaMetadata data){if(!webMode)system.setMetadata(data);}
                     public void onQueueChanged(List<MediaSession.QueueItem> queue){if(!webMode)system.setQueue(queue);}
                 },main);
@@ -143,6 +143,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         });});
     }
     @Override public void onLoadItem(String id,Result<MediaBrowser.MediaItem> result){
+        if(!webMode&&legacyController!=null&&legacyController.getMetadata()!=null){MediaMetadata current=legacyController.getMetadata();if(java.util.Objects.equals(id,current.getString(MediaMetadata.METADATA_KEY_MEDIA_ID))){result.sendResult(new MediaBrowser.MediaItem(current.getDescription(),MediaBrowser.MediaItem.FLAG_PLAYABLE));return;}}
         if(webMedia!=null&&("gecko:"+ownerToken).equals(id)){result.sendResult(new MediaBrowser.MediaItem(new android.media.MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(artist).build(),MediaBrowser.MediaItem.FLAG_PLAYABLE));return;}
         result.detach();final boolean[] done={false};
         final java.util.function.Consumer<MediaBrowser.MediaItem> finish=item->{if(!done[0]){done[0]=true;result.sendResult(item);}};
