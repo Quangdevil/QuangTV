@@ -176,26 +176,27 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
         final native = vlc;
         if (video?.value.isInitialized != true && native?.value.isInitialized != true) return;
         if (usingVlc ? native?.value.isPlaying != true : video?.value.isPlaying != true) return;
-        final position = usingVlc ? native!.value.position : video!.value.position;
-        await video?.pause(); await native?.pause();
-        if (!mounted || resumed || !widget.active) return;
-        final url = sources[sourceIndex];
         if (video != null) {
-          handler.attachController(video, channelName: widget.channel.name, category: widget.channel.country, streamUrl: url, owner: this);
-        } else {
-          handler.attachSource(owner: this, name: widget.channel.name, url: url, category: widget.channel.country);
+          handler.attachPlayback(owner: this, controller: video,
+            playing: () => video.value.isPlaying, position: () => video.value.position,
+            play: video.play, pause: video.pause, name: widget.channel.name, category: widget.channel.country);
+        } else if (native != null) {
+          handler.attachPlayback(owner: this, controller: native,
+            playing: () => native.value.isPlaying, position: () => native.value.position,
+            play: native.play, pause: native.pause, name: widget.channel.name, category: widget.channel.country);
         }
-        await handler.activateBackgroundAudio(url, headers: headersFor(url), position: position, volume: volume);
+        handler.activateAttachedBackground();
         return;
       }
       if (handler != null && handler.ownedBy(this)) {
         final continuePlaying = handler.isBackgroundActive && handler.playbackState.value.playing;
         final position = handler.backgroundPosition;
+        final sameController = handler.controllerBackground;
         await handler.deactivateBackgroundAudio(resumeVideo: false);
         handler.detachController(owner: this);
         if (!mounted) return;
         userPaused = !continuePlaying;
-        if (position > Duration.zero) {
+        if (!sameController && position > Duration.zero) {
           if (controller?.value.isInitialized == true) await controller?.seekTo(position);
           if (vlc?.value.isInitialized == true) await vlc?.seekTo(position);
         }

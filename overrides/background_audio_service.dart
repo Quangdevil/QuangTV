@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
@@ -17,8 +18,14 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   final AudioPlayer _audioPlayer = AudioPlayer();
   String _channelCategory = '';
   Object? _owner;
+  Listenable? _attached;
+  bool Function()? _attachedPlaying;
+  Duration Function()? _attachedPosition;
+  Future<void> Function()? _attachedPlay, _attachedPause;
+  bool _controllerBackground = false;
+  bool get controllerBackground => _controllerBackground;
   bool ownedBy(Object owner) => identical(_owner, owner);
-  Duration get backgroundPosition => _audioPlayer.position;
+  Duration get backgroundPosition => _controllerBackground ? (_attachedPosition?.call() ?? Duration.zero) : _audioPlayer.position;
   bool _isBackgroundActive = false;
 
   static BackgroundAudioHandler? _instance;
@@ -29,7 +36,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   BackgroundAudioHandler() {
     _instance = this;
     _audioStateSubscription = _audioPlayer.playerStateStream.listen((value) {
-      if (!_isBackgroundActive) return;
+      if (!_isBackgroundActive || _controllerBackground) return;
       if (value.processingState == ProcessingState.completed) {
         unawaited(stop());
       } else {
@@ -53,6 +60,36 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
     );
   }
 
+  /// Retain the actual native player. No source reopen, proxy, or second decoder.
+  void attachPlayback({required Object owner, required Listenable controller,
+    required bool Function() playing, required Duration Function() position,
+    required Future<void> Function() play, required Future<void> Function() pause,
+    required String name, String? category}) {
+    unawaited(_audioPlayer.stop());
+    _attached?.removeListener(_syncAttached);
+    _videoController?.removeListener(_syncVideoState);
+    _videoController = null;
+    _owner = owner; _attached = controller;
+    _attachedPlaying = playing; _attachedPosition = position;
+    _attachedPlay = play; _attachedPause = pause;
+    controller.addListener(_syncAttached);
+    updateMetadata(channelName: name, category: category);
+  }
+  void activateAttachedBackground() {
+    if (_attached == null || _attachedPlaying?.call() != true) return;
+    _controllerBackground = true; _isBackgroundActive = true;
+    _syncAttached();
+  }
+  void _syncAttached() {
+    if (!_controllerBackground || !_isBackgroundActive) return;
+    _updatePlaybackState(playing: _attachedPlaying?.call() == true);
+  }
+  void _clearAttached() {
+    _attached?.removeListener(_syncAttached);
+    _attached = null; _attachedPlaying = null; _attachedPosition = null;
+    _attachedPlay = null; _attachedPause = null; _controllerBackground = false;
+  }
+
   /// Attach a VideoPlayerController to this handler for background control.
   void attachController(
     VideoPlayerController controller, {
@@ -61,6 +98,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
     String? streamUrl,
     Object? owner,
   }) {
+    _clearAttached();
     _videoController?.removeListener(_syncVideoState);
     _videoController = controller;
     _owner = owner ?? controller;
@@ -91,6 +129,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   void attachSource({required Object owner, required String name, required String url, String? category}) {
     _videoController?.removeListener(_syncVideoState);
     _videoController = null;
+    _clearAttached();
     _owner = owner;
     updateMetadata(channelName: name, category: category);
   }
@@ -125,6 +164,10 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   /// Call when app returns to foreground.
   Future<void> deactivateBackgroundAudio({bool resumeVideo = true}) async {
     ++_playbackGeneration;
+    if (_controllerBackground) {
+      _controllerBackground = false; _isBackgroundActive = false;
+      return; // The same controller is already rendering the foreground again.
+    }
     if (!_isBackgroundActive) return;
     final wasPlaying = _audioPlayer.playing;
     final position = _audioPlayer.position;
@@ -150,6 +193,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   void detachController({Object? owner}) {
     if (owner != null && !ownedBy(owner)) return;
     _owner = null;
+    _clearAttached();
     ++_playbackGeneration;
     _videoController?.removeListener(_syncVideoState);
     _videoController = null;
@@ -192,6 +236,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() async {
+    if (_controllerBackground) { await _attachedPlay?.call(); _syncAttached(); return; }
     if (_isBackgroundActive && _audioPlayer.audioSource != null) {
       unawaited(_audioPlayer.play());
       _updatePlaybackState(playing: _audioPlayer.playing);
@@ -206,6 +251,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> pause() async {
     ++_playbackGeneration;
+    if (_controllerBackground) { await _attachedPause?.call(); _syncAttached(); return; }
     if (_isBackgroundActive) {
       await _audioPlayer.pause();
       _updatePlaybackState(playing: false);
@@ -221,6 +267,8 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> _stopPlayback({bool invalidate = true}) async {
     if (invalidate) ++_playbackGeneration;
     _isBackgroundActive = false;
+    _controllerBackground = false;
+    await _attachedPause?.call();
     await _audioPlayer.stop();
     await _videoController?.pause();
     _updatePlaybackState(playing: false, state: AudioProcessingState.idle);
@@ -254,6 +302,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> disposeAudioPlayer() async {
     ++_playbackGeneration;
     _videoController?.removeListener(_syncVideoState);
+    _clearAttached();
     await _audioStateSubscription?.cancel();
     await _audioPlayer.dispose();
   }

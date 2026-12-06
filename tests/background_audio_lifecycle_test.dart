@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:tv_viewer/services/background_audio_service.dart';
@@ -11,6 +12,25 @@ void main() {
           const MethodChannel('com.ryanheise.audio_session'),
           (_) async => null,
         );
+  });
+  test('attached playback remains the source and Stop cannot resume it', () async {
+    final handler=BackgroundAudioHandler(), controller=ChangeNotifier(), owner=Object();
+    var playing=true;
+    handler.attachPlayback(owner:owner,controller:controller,playing:()=>playing,
+      position:()=>const Duration(seconds:12),
+      play:()async{playing=true;controller.notifyListeners();},
+      pause:()async{playing=false;controller.notifyListeners();},name:'Tube');
+    handler.activateAttachedBackground();
+    expect(handler.controllerBackground,true);
+    expect(handler.backgroundPosition,const Duration(seconds:12));
+    expect(handler.playbackState.value.playing,true);
+    await handler.pause();expect(playing,false);expect(handler.playbackState.value.playing,false);
+    await handler.play();expect(playing,true);expect(handler.playbackState.value.playing,true);
+    await handler.stop();expect(playing,false);expect(handler.isBackgroundActive,false);
+    await handler.deactivateBackgroundAudio(resumeVideo:false);expect(playing,false);
+    handler.detachController(owner:owner);
+    expect(handler.mediaItem.value,isNull);
+    await handler.disposeAudioPlayer();controller.dispose();
   });
   test('closing an old player cannot detach the current background owner', () async {
     final handler = BackgroundAudioHandler();
