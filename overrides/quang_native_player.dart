@@ -39,7 +39,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   double lastAudibleVolume = 1;
   bool fullscreen = false;
   bool manualFullscreen = false;
-  bool resumed = true;
+  bool resumed = false;
   bool backgroundEnabled = false;
   Future<void> lifecycleWork = Future<void>.value();
   bool get backgroundAllowed => widget.channel.country != 'Private';
@@ -117,6 +117,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   @override
   void initState() {
     super.initState();
+    resumed = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     volume = widget.startMuted ? 0 : 1;
     controlsVisible = !widget.embedded;
