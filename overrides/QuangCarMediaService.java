@@ -50,6 +50,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         withLegacy(()->legacy.getItem(id,new MediaBrowser.ItemCallback(){public void onItemLoaded(MediaBrowser.MediaItem item){
             if(request!=nativeRequest||item==null||!item.isPlayable())return;
             if(webMedia!=null)webMedia.pause();if(tubeBrowser!=null)controlTube("pause",tubePosition);
+            if(!("tube:"+tubeId).equals(id))tubeHandoff=false;
             webMode=false;playing=false;lastNativeId=id;nativeLoading=true;
             system.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID,id).putString(MediaMetadata.METADATA_KEY_TITLE,String.valueOf(item.getDescription().getTitle())).build());
             system.setActive(true);system.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_STOP).setState(PlaybackState.STATE_BUFFERING,0,0).build());
@@ -103,7 +104,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
     }
     private void playCurrent(){if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&webMedia!=null)webMedia.play();else withLegacy(()->legacyController.getTransportControls().play());}
     private void pauseCurrent(){if(webMode&&tubeBrowser!=null)controlTube("pause",tubePosition);else if(webMode&&webMedia!=null)webMedia.pause();else withLegacy(()->legacyController.getTransportControls().pause());}
-    public static void stopCurrent(){if(instance==null)return;instance.nativeRequest++;instance.nativeLoading=false;if(webMode)stopWeb();else instance.withLegacy(()->instance.legacyController.getTransportControls().stop());}
+    public static void stopCurrent(){if(instance==null)return;instance.nativeRequest++;instance.nativeLoading=false;if(webMode)stopWeb();else {tubeHandoff=false;tubePlaying=false;instance.withLegacy(()->instance.legacyController.getTransportControls().stop());}}
 
 
     public static void observe(Context context,QuangGeckoBrowser browser,GeckoSession session,
