@@ -25,7 +25,7 @@ function tubeCommand(func,args=[]){const f=tubeFrame();if(f)f.frame.contentWindo
 if(typeof location!=='undefined'&&location.pathname.startsWith('/tube')){
  let current='',seconds=0,state=-1;
  const report=()=>{const f=tubeFrame();if(!f)return;if(current!==f.id){current=f.id;seconds=0;state=-1;}
- const active=state===1||state===3||document.getElementById('tube-watch')?.classList.contains('is-playing');
+ const active=state>=0?(state===1||state===3):document.getElementById('tube-watch')?.classList.contains('is-playing');
  if(state<0&&!active)return;
  port.postMessage({op:'tube',id:f.id,title:(document.getElementById('tube-title')?.textContent||'QuangTube').trim().slice(0,300),playing:!!active,position:seconds});};
  window.addEventListener('message',event=>{const f=tubeFrame();if(!f||event.source!==f.frame.contentWindow||event.origin!==f.origin)return;
