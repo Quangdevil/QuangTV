@@ -6,7 +6,7 @@ or installer identity is changed. It sends no playback URL and plays no media.
 import argparse,os,subprocess,zipfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-parser=argparse.ArgumentParser();parser.add_argument('--serial',default='emulator-5554');args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--serial',default='emulator-5554');parser.add_argument('--library',action='store_true');args=parser.parse_args()
 if not args.serial.startswith('emulator-'):raise SystemExit('This regression is restricted to an emulator.')
 sdk=Path(os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT']);java=Path(os.environ['JAVA_HOME'])
 versions=lambda p:tuple(int(n) for n in p.name.split('.') if n.isdigit())
@@ -25,6 +25,6 @@ run(tools/'apksigner','sign','--ks',root/'vendor/android-auto/preview-only.jks',
 adb=sdk/'platform-tools/adb'
 run(adb,'-s',args.serial,'install','-r',work/'probe.apk')
 run(adb,'-s',args.serial,'shell','am','force-stop','com.quangduren.quangtv.autopreview2')
-result=run(adb,'-s',args.serial,'shell','am','instrument','-w','-r','app.quangtv.lifecycleprobe/app.quangtv.lifecycleprobe.Probe',capture_output=True,text=True,timeout=80)
+result=run(adb,'-s',args.serial,'shell','am','instrument','-w','-r',*(['-e','library','1'] if args.library else []),'app.quangtv.lifecycleprobe/app.quangtv.lifecycleprobe.Probe',capture_output=True,text=True,timeout=80)
 (work/'result.txt').write_text(result.stdout+result.stderr);print(result.stdout)
-if 'idle_lifecycle_passed=true' not in result.stdout or 'INSTRUMENTATION_CODE: -1' not in result.stdout:raise SystemExit('Idle media lifecycle failed; see result.txt')
+if ('library_passed=true' if args.library else 'idle_lifecycle_passed=true') not in result.stdout or 'INSTRUMENTATION_CODE: -1' not in result.stdout:raise SystemExit('Idle media lifecycle failed; see result.txt')
