@@ -134,7 +134,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
                 public void onError(String id){finish.accept(Collections.emptyList());}
             });}
             public void onConnectionFailed(){finish.accept(Collections.emptyList());}
-        },null);client[0].connect();timer.postDelayed(()->finish.accept(Collections.emptyList()),10000);
+        },null);client[0].connect();timer.postDelayed(()->finish.accept(Collections.emptyList()),30000);
     }
     public static void selectChannel(Context context,String id) {
         final MediaBrowser[] client=new MediaBrowser[1];
