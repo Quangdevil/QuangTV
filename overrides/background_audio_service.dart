@@ -21,6 +21,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   Listenable? _attached;
   bool Function()? _attachedPlaying;
   Duration Function()? _attachedPosition;
+  Future<void> Function(Duration)? _attachedSeek;
   Future<void> Function()? _attachedPlay, _attachedPause;
   bool _controllerBackground = false;
   bool get controllerBackground => _controllerBackground;
@@ -64,14 +65,15 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   void attachPlayback({required Object owner, required Listenable controller,
     required bool Function() playing, required Duration Function() position,
     required Future<void> Function() play, required Future<void> Function() pause,
-    required String name, String? category}) {
+    required String name, String? category, Future<void> Function(Duration)? seek}) {
+    ++_playbackGeneration;
     unawaited(_audioPlayer.stop());
     _attached?.removeListener(_syncAttached);
     _videoController?.removeListener(_syncVideoState);
     _videoController = null;
     _owner = owner; _attached = controller;
     _attachedPlaying = playing; _attachedPosition = position;
-    _attachedPlay = play; _attachedPause = pause;
+    _attachedPlay = play; _attachedPause = pause; _attachedSeek = seek;
     controller.addListener(_syncAttached);
     updateMetadata(channelName: name, category: category);
   }
@@ -87,7 +89,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   void _clearAttached() {
     _attached?.removeListener(_syncAttached);
     _attached = null; _attachedPlaying = null; _attachedPosition = null;
-    _attachedPlay = null; _attachedPause = null; _controllerBackground = false;
+    _attachedPlay = null; _attachedPause = null; _attachedSeek = null; _controllerBackground = false;
   }
 
   /// Attach a VideoPlayerController to this handler for background control.
@@ -235,6 +237,13 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
+  Future<void> seek(Duration position) async {
+    if(_controllerBackground){await _attachedSeek?.call(position);}
+    else if(_isBackgroundActive){await _audioPlayer.seek(position);}
+    else {await _videoController?.seekTo(position);}
+    _updatePlaybackState(playing:_controllerBackground?_attachedPlaying?.call()==true:_isBackgroundActive?_audioPlayer.playing:_videoController?.value.isPlaying==true);
+  }
+  @override
   Future<void> play() async {
     if (_controllerBackground) { await _attachedPlay?.call(); _syncAttached(); return; }
     if (_isBackgroundActive && _audioPlayer.audioSource != null) {
@@ -283,15 +292,18 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
   }) {
     playbackState.add(
       PlaybackState(
+        updatePosition: _controllerBackground ? (_attachedPosition?.call() ?? Duration.zero) : _isBackgroundActive ? _audioPlayer.position : (_videoController?.value.position ?? Duration.zero),
         controls: state == AudioProcessingState.idle
             ? const []
             : [
+                if (queue.value.length>1) MediaControl.skipToPrevious,
                 if (playing) MediaControl.pause else MediaControl.play,
+                if (queue.value.length>1) MediaControl.skipToNext,
                 MediaControl.stop,
               ],
         systemActions: state == AudioProcessingState.idle
             ? const {}
-            : const {MediaAction.play, MediaAction.pause, MediaAction.stop},
+            : {MediaAction.play, MediaAction.pause, MediaAction.stop, MediaAction.seek, if(queue.value.length>1)...{MediaAction.skipToNext,MediaAction.skipToPrevious}},
         processingState: state,
         playing: playing,
       ),

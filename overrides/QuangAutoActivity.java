@@ -39,14 +39,8 @@ public final class QuangAutoActivity extends CarActivity {
   content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(0,-1,1));
   blocked=new TextView(this);blocked.setBackgroundColor(0xff0b111a);blocked.setTextColor(Color.WHITE);blocked.setTextSize(20);blocked.setGravity(Gravity.CENTER);blocked.setText("Chỉ mở nội dung khi xe đã đỗ.\nĐang chờ trạng thái từ Android Auto…");audioPanel=new LinearLayout(this);audioPanel.setOrientation(LinearLayout.VERTICAL);audioPanel.setGravity(Gravity.CENTER);audioPanel.setBackgroundColor(0xff0b111a);audioPanel.addView(blocked,new LinearLayout.LayoutParams(-1,dp(160)));
   Button audioToggle=new Button(this);audioToggle.setText("Phát / Tạm dừng tiếng");audioToggle.setOnClickListener(v->QuangCarMediaService.toggle());audioPanel.addView(audioToggle);
-  Button audioStop=new Button(this);audioStop.setText("Dừng phát");audioStop.setOnClickListener(v->QuangCarMediaService.stopWeb());audioPanel.addView(audioStop);
-  Button channels=new Button(this);channels.setText("Chọn kênh để nghe");channels.setOnClickListener(v->QuangCarMediaService.chooseChannels(this,items->{
-      ListView list=new ListView(this);java.util.ArrayList<String> names=new java.util.ArrayList<>();for(android.media.browse.MediaBrowser.MediaItem item:items)names.add(String.valueOf(item.getDescription().getTitle()));
-      list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,names){
-          @Override public View getView(int position,View recycled,android.view.ViewGroup parent){TextView row=(TextView)super.getView(position,recycled,parent);row.setTextColor(Color.WHITE);row.setTextSize(18);row.setMinHeight(dp(52));return row;}
-      });audioPanel.addView(list,new LinearLayout.LayoutParams(-1,dp(220)));
-      list.setOnItemClickListener((parent,row,index,id)->{QuangCarMediaService.selectChannel(this,items.get(index).getMediaId());audioPanel.removeView(list);});
-  }));audioPanel.addView(channels);
+  Button audioStop=new Button(this);audioStop.setText("Dừng phát");audioStop.setOnClickListener(v->QuangCarMediaService.stopCurrent());audioPanel.addView(audioStop);
+  Button channels=new Button(this);channels.setText("Chọn nguồn âm thanh");channels.setOnClickListener(v->showAudioLibrary(null));audioPanel.addView(channels);
   content.addView(audioPanel,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
   getCarUiController().getSearchController().setSearchCallback(new SearchCallback(){public void onSearchItemSelected(SearchItem item){}public void onSearchTextChanged(String text){}public boolean onSearchSubmitted(String text){getCarUiController().getSearchController().stopSearch();if(allowed()&&browser!=null)browser.submitSearch(text);return true;}});
@@ -56,6 +50,13 @@ public final class QuangAutoActivity extends CarActivity {
   });
   updateGate();
  }
+ private ListView audioList;
+ private void showAudioLibrary(String parent){QuangCarMediaService.chooseChildren(this,parent,items->{
+  if(audioList!=null)audioPanel.removeView(audioList);audioList=new ListView(this);java.util.ArrayList<String> names=new java.util.ArrayList<>();for(android.media.browse.MediaBrowser.MediaItem item:items)names.add((item.isBrowsable()?"▸ ":"")+item.getDescription().getTitle());
+  audioList.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,names){public View getView(int p,View v,android.view.ViewGroup g){TextView row=(TextView)super.getView(p,v,g);row.setTextColor(Color.WHITE);row.setTextSize(18);row.setMinHeight(dp(52));return row;}});
+  audioPanel.addView(audioList,new LinearLayout.LayoutParams(-1,dp(220)));
+  audioList.setOnItemClickListener((list,row,index,id)->{android.media.browse.MediaBrowser.MediaItem item=items.get(index);if(item.isBrowsable())showAudioLibrary(item.getMediaId());else{QuangCarMediaService.selectChannel(this,item.getMediaId());audioPanel.removeView(audioList);audioList=null;}});
+ });}
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));b.setOnClickListener(v->open(url));rail.addView(b,new LinearLayout.LayoutParams(-1,dp(52)));}
  private boolean allowed(){return sensors!=null&&sensors.monitor.allowed();}
@@ -77,7 +78,7 @@ public final class QuangAutoActivity extends CarActivity {
   blocked.setText("waiting-for-status".equals(gate)||"connecting".equals(gate)?"Đang kết nối lại tín hiệu đỗ từ Android Auto…\nCác mục Mây ở cột bên trái.\nXem Chẩn đoán Android Auto trên điện thoại nếu xe không cấp tín hiệu.":"Chỉ mở video và trình duyệt khi xe đã đỗ.");
   if(!allow&&QuangCarMediaService.isPlaying())blocked.setText("Đang nghe: "+QuangCarMediaService.currentTitle()+"\nHình ảnh và trình duyệt chỉ hiện khi xe đã đỗ. Không cần chọn lại kênh.");
   audioPanel.setVisibility(allow?View.GONE:View.VISIBLE);
-  if(browser!=null){browser.setActive(allow);browser.setVisibility(allow?View.VISIBLE:View.INVISIBLE);}
+  if(browser!=null){if(allow)QuangCarMediaService.resumeParkedTube(browser);else QuangCarMediaService.enterAudioOnly(browser);browser.setActive(allow);browser.setVisibility(allow?View.VISIBLE:View.INVISIBLE);}
   if(allow&&browser==null&&content!=null)open(MAY);
  }
  @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}

@@ -154,6 +154,23 @@ object QuangYouTube {
             }catch(_:Exception){main.post{done(null,"Chưa lấy được nguồn phát. YouTube có thể yêu cầu xác minh hoặc nguồn cần cập nhật.")}}
         }
     }
+    fun audioPlayback(c:Context, url:String, done:(Map<String,Any>?,String?)->Unit) {
+        warmUp(c)
+        val page=try{canonical(url)}catch(_:Exception){done(null,"Liên kết YouTube không hợp lệ");return}
+        extractorWorker.execute {
+            try {
+                prepare(c)
+                val info=StreamInfo.getInfo(ServiceList.YouTube,page)
+                require(info.ageLimit==0)
+                val streams=info.audioStreams.filter{it.isUrl && it.deliveryMethod==DeliveryMethod.PROGRESSIVE_HTTP}
+                val media=streams.firstOrNull{it.format==NPFormat.M4A}?.content
+                    ?: streams.firstOrNull()?.content
+                    ?: info.hlsUrl?.takeIf{it.startsWith("https://")}
+                    ?: error("No audio stream")
+                main.post{done(mapOf("url" to media,"title" to info.name,"page" to page),null)}
+            }catch(_:Exception){main.post{done(null,"Chưa lấy được âm thanh YouTube. Thử chọn lại video hoặc kiểm tra mạng.")}}
+        }
+    }
     fun showChoices(activity: Activity, url: String) {
         val wait = AlertDialog.Builder(activity).setMessage("Đang lấy chất lượng video YouTube…").setNegativeButton("Ẩn", null).show()
         extract(activity.applicationContext, url) { choices, error ->

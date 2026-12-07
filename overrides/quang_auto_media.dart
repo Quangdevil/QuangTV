@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
@@ -77,6 +78,7 @@ Future<List<String>> quangAutoPlaybackSources(MediaItem item, {http.Client? clie
 }
 
 Map<String, String> quangAutoPlaybackHeaders(MediaItem item) =>
+    item.id.startsWith('tube:') ? const {'User-Agent':'Mozilla/5.0','Referer':'https://www.youtube.com/'} :
     QuangVtvSource.channelId(item.title) == null ? const {} : QuangVtvSource.headers;
 
 /// AA can request a single item's metadata separately from starting playback.
@@ -87,4 +89,73 @@ Future<MediaItem?> quangAutoMediaItem(String mediaId, {http.Client? client}) asy
     if (item.id == mediaId) return item;
   }
   return null;
+}
+
+const _autoBridge = MethodChannel('quangtv/auto_audio');
+const _may = 'https://may-viet-web-proxy.daquang.workers.dev';
+const _mayHeaders = {'User-Agent':'Mozilla/5.0','Origin':_may,'Referer':'$_may/iptv'};
+final _autoLibrary = <String,MediaItem>{};
+final _autoSiblings = <String,List<MediaItem>>{};
+String? quangAutoTubeId(String raw) {
+  final uri=Uri.tryParse(raw);if(uri==null||uri.scheme!='https'||uri.userInfo.isNotEmpty)return null;
+  final host=uri.host.toLowerCase();if(host!='youtu.be'&&host!='youtube.com'&&!host.endsWith('.youtube.com'))return null;
+  final id=host=='youtu.be'?(uri.pathSegments.isEmpty?'':uri.pathSegments.first):uri.queryParameters['v'];
+  return RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id ?? '')?id:null;
+}
+Future<Map<String,dynamic>> _autoJson(String path,{http.Client? client}) async {
+  final transport=client ?? http.Client();
+  try {final r=await transport.get(Uri.parse('$_may$path'),headers:_mayHeaders).timeout(const Duration(seconds:15));if(r.statusCode!=200||r.body.length>6000000)throw StateError('Danh mục HTTP ${r.statusCode}');return Map<String,dynamic>.from(jsonDecode(r.body) as Map);}
+  finally{if(client==null)transport.close();}
+}
+List<MediaItem> _remember(List<MediaItem> rows) {final playable=rows.where((r)=>r.playable==true).toList();for(final row in rows){_autoLibrary[row.id]=row;if(row.playable==true){_autoSiblings[row.id]=playable;}}return rows;}
+Future<List<MediaItem>> quangAutoBrowse(String parent,{http.Client? client,String query=''}) async {
+  if(parent==AudioService.browsableRootId) { return [
+    for(final entry in const {'aa:tv':'Truyền hình','aa:radio':'Radio','aa:podcast':'Podcast','aa:tube':'QuangTube'}.entries)
+      MediaItem(id:entry.key,title:entry.value,playable:false),
+  ]; }
+  if(parent=='aa:tv')return _remember(await quangAutoMediaItems(client:client));
+  if(parent=='aa:radio'||parent=='aa:podcast') {
+    final data=await _autoJson('/api/iptv/audio',client:client);final rows=<MediaItem>[];
+    for(final raw in (data[parent=='aa:radio'?'radios':'podcasts'] as List? ?? [])) {
+      if(raw is! Map)continue;final title=raw['name']?.toString() ?? '';if(title.isEmpty)continue;
+      if(parent=='aa:podcast') {final id=raw['id'].toString();if(RegExp(r'^\d+$').hasMatch(id))rows.add(MediaItem(id:'aa:podcast:$id',title:title,playable:false,album:'Podcast'));}
+      else {
+        final sources=<String>[if(raw['sources'] is List)for(final source in raw['sources'])if(source is Map&&source['url'] is String)source['url'],if(raw['url'] is String)raw['url']];
+        final safe=sources.where((u){final p=Uri.tryParse(u);return p!=null&&['http','https'].contains(p.scheme)&&p.host.isNotEmpty&&p.userInfo.isEmpty;}).toList();
+        if(safe.isNotEmpty)rows.add(MediaItem(id:'aa:radio:${raw['id']}',title:title,album:'Radio',playable:true,extras:{'sources':safe}));
+      }
+    }return _remember(rows);
+  }
+  if(parent.startsWith('aa:podcast:')) {
+    final show=parent.substring('aa:podcast:'.length);if(!RegExp(r'^\d+$').hasMatch(show))return [];
+    if(!_autoLibrary.containsKey(parent))await quangAutoBrowse('aa:podcast',client:client);
+    if(!_autoLibrary.containsKey(parent))return [];
+    final data=await _autoJson('/api/iptv/podcasts?id=$show',client:client);final rows=<MediaItem>[];
+    for(final raw in data['episodes'] as List? ?? []) {
+      if(raw is! Map)continue;final url=raw['url']?.toString() ?? '';final uri=Uri.tryParse(url);
+      if(uri==null||!['http','https'].contains(uri.scheme)||uri.host.isEmpty||uri.userInfo.isNotEmpty)continue;
+      rows.add(MediaItem(id:'aa:episode:$show:${base64Url.encode(utf8.encode(url))}',title:raw['name']?.toString() ?? 'Tập podcast',album:_autoLibrary[parent]?.title ?? 'Podcast',playable:true,extras:{'sources':[url]}));
+    }return _remember(rows);
+  }
+  if(parent=='aa:tube') {
+    final rows=<MediaItem>[];final rawRows=<dynamic>[];
+    if(query.isEmpty)try {rawRows.addAll(await _autoBridge.invokeListMethod<dynamic>('history') ?? []);}catch(_){}
+    try {rawRows.addAll(await _autoBridge.invokeListMethod<dynamic>('tubeCatalog',{'query':query}).timeout(const Duration(seconds:20)) ?? []);}catch(_){}
+    final ids=<String>{};for(final raw in rawRows){if(raw is! Map)continue;final id=quangAutoTubeId(raw['url']?.toString() ?? '');if(id!=null&&ids.add(id))rows.add(MediaItem(id:'tube:$id',title:raw['title']?.toString() ?? 'YouTube',album:'QuangTube',playable:true));}
+    return _remember(rows);
+  }
+  return [];
+}
+Future<MediaItem?> quangAutoLibraryItem(String id,{http.Client? client}) async {
+  if(_autoLibrary.containsKey(id))return _autoLibrary[id];
+  if(id.startsWith('tube:')) {try {final rows=await _autoBridge.invokeListMethod<dynamic>('history') ?? [];for(final raw in rows){if(raw is Map&&'tube:${quangAutoTubeId(raw['url']?.toString() ?? '')}'==id)return _remember([MediaItem(id:id,title:raw['title']?.toString() ?? 'YouTube',album:'QuangTube',playable:true)]).single;}}catch(_){}return null;}
+  if(id.startsWith('aa:radio:')){await quangAutoBrowse('aa:radio',client:client);return _autoLibrary[id];}
+  if(id.startsWith('aa:episode:')){final parts=id.split(':');if(parts.length==4)await quangAutoBrowse('aa:podcast:${parts[2]}',client:client);return _autoLibrary[id];}
+  return quangAutoMediaItem(id,client:client);
+}
+List<MediaItem> quangAutoQueue(MediaItem item)=>_autoSiblings[item.id] ?? [item];
+Future<List<String>> quangAutoLibrarySources(MediaItem item) async {
+  if(item.id.startsWith('tube:')) {final data=await _autoBridge.invokeMapMethod<String,dynamic>('tubeSource',{'id':item.id.substring(5)}).timeout(const Duration(seconds:25));final url=data?['url']?.toString() ?? '';final uri=Uri.tryParse(url);if(uri==null||uri.scheme!='https'||uri.host.isEmpty)throw StateError('Không có nguồn âm thanh YouTube');return [url];}
+  if(item.extras?['sources'] is List)return (item.extras!['sources'] as List).whereType<String>().toList();
+  return quangAutoPlaybackSources(item);
 }

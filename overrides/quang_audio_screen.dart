@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/background_audio_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
 import 'package:just_audio/just_audio.dart';
@@ -17,8 +19,11 @@ class _Episode {
   final String url;
   const _Episode(this.title, this.url);
 }
+class _AudioControls extends ChangeNotifier { void changed() => notifyListeners(); }
 class _QuangAudioScreenState extends State<QuangAudioScreen> {
   final player = AudioPlayer();
+  final controls = _AudioControls();
+  StreamSubscription<PlayerState>? audioEvents;
   List<_Episode> episodes = [];
   String? error;
   bool loading = false;
@@ -26,6 +31,11 @@ class _QuangAudioScreenState extends State<QuangAudioScreen> {
   @override
   void initState() {
     super.initState();
+    audioEvents = player.playerStateStream.listen((state){
+      final handler=BackgroundAudioHandler.instance;
+      if(handler?.ownedBy(this)==true&&state.playing&&!handler!.isBackgroundActive)handler.activateAttachedBackground();
+      controls.changed();
+    });
     if (widget.feedUrl != null) _loadFeed();
     if (widget.streamUrl != null) _play(widget.streamUrl!, widget.title);
   }
@@ -56,7 +66,11 @@ class _QuangAudioScreenState extends State<QuangAudioScreen> {
     setState(() { loading = true; error = null; playing = title; });
     try {
       await player.setUrl(url);
-      player.play();
+      final handler=BackgroundAudioHandler.instance;
+      handler?.attachPlayback(owner:this,controller:controls,playing:()=>player.playing,
+        position:()=>player.position,play:()async{unawaited(player.play());},pause:player.pause,seek:player.seek,
+        name:title,category:widget.feedUrl!=null?'Podcast':'Radio');
+      unawaited(player.play());handler?.activateAttachedBackground();
     } catch (e) {
       if (mounted) setState(() => error = 'Không phát được: $e');
     } finally {
@@ -64,7 +78,7 @@ class _QuangAudioScreenState extends State<QuangAudioScreen> {
     }
   }
   @override
-  void dispose() { player.dispose(); super.dispose(); }
+  void dispose() { BackgroundAudioHandler.instance?.detachController(owner:this);audioEvents?.cancel();controls.dispose();player.dispose();super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: widget.embedded ? null : AppBar(title: Text(widget.title)),
@@ -78,7 +92,7 @@ class _QuangAudioScreenState extends State<QuangAudioScreen> {
           IconButton(tooltip: isPlaying ? 'Tạm dừng' : 'Phát', iconSize: 40,
             onPressed: () => isPlaying ? player.pause() : player.play(),
             icon: Icon(isPlaying ? Icons.pause_circle : Icons.play_circle)),
-          IconButton(tooltip: 'Dừng', onPressed: () => player.stop(), icon: const Icon(Icons.stop_circle_outlined)),
+          IconButton(tooltip: 'Dừng', onPressed: () async {await BackgroundAudioHandler.instance?.stop();await player.stop();}, icon: const Icon(Icons.stop_circle_outlined)),
         ]);
       }),
       Expanded(child: ListView.builder(itemCount: episodes.length, itemBuilder: (context, index) {

@@ -41,6 +41,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   bool manualFullscreen = false;
   bool resumed = false;
   bool backgroundEnabled = false;
+  bool transferredToBackground = false;
   Future<void> lifecycleWork = Future<void>.value();
   bool get backgroundAllowed => widget.channel.country != 'Private';
   Future<void> _loadBackgroundPreference() async {
@@ -179,16 +180,19 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
         if (video != null) {
           handler.attachPlayback(owner: this, controller: video,
             playing: () => video.value.isPlaying, position: () => video.value.position,
-            play: video.play, pause: video.pause, name: widget.channel.name, category: widget.channel.country);
+            play: video.play, pause: video.pause, seek: video.seekTo, name: widget.channel.name, category: widget.channel.country);
         } else if (native != null) {
           handler.attachPlayback(owner: this, controller: native,
             playing: () => native.value.isPlaying, position: () => native.value.position,
-            play: native.play, pause: native.pause, name: widget.channel.name, category: widget.channel.country);
+            play: native.play, pause: native.pause, seek: native.seekTo, name: widget.channel.name, category: widget.channel.country);
         }
         handler.activateAttachedBackground();
+        transferredToBackground = handler.isBackgroundActive;
         return;
       }
+      if (resumed && transferredToBackground && handler != null && !handler.ownedBy(this)) { userPaused = true; transferredToBackground = false; }
       if (handler != null && handler.ownedBy(this)) {
+        transferredToBackground = false;
         final continuePlaying = handler.isBackgroundActive && handler.playbackState.value.playing;
         final position = handler.backgroundPosition;
         final sameController = handler.controllerBackground;
