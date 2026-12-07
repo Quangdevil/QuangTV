@@ -127,6 +127,11 @@ public final class QuangGeckoBrowser extends LinearLayout {
         next.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
             @Override public void onCanGoBack(GeckoSession s,boolean value){canBack.put(s,value);}
             @Override public void onLocationChange(GeckoSession s,String url,List<GeckoSession.PermissionDelegate.ContentPermission> permissions,Boolean gesture){urls.put(s,url);if(s==session&&!address.hasFocus())address.setText(url);}
+            @Override public GeckoResult<AllowOrDeny> onSubframeLoadRequest(GeckoSession s,LoadRequest request){
+                String top=urls.get(s);
+                if(carPlayback&&s==session&&top!=null){android.net.Uri page=android.net.Uri.parse(top);if("https".equals(page.getScheme())&&"may-viet-web-proxy.daquang.workers.dev".equals(page.getHost())&&page.getPath()!=null&&page.getPath().startsWith("/tube"))QuangCarMediaService.tubeFrame(getContext(),QuangGeckoBrowser.this,request.uri);}
+                return GeckoResult.fromValue(http(request.uri)||"about:blank".equals(request.uri)?AllowOrDeny.ALLOW:AllowOrDeny.DENY);
+            }
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s,LoadRequest request){return GeckoResult.fromValue(http(request.uri)||"about:blank".equals(request.uri)?AllowOrDeny.ALLOW:AllowOrDeny.DENY);}
             @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession s,String uri){return null;}
             @Override public GeckoResult<String> onLoadError(GeckoSession s,String uri,WebRequestError error){if(s==session)state.setText("Không tải được trang. Kiểm tra mạng/proxy hoặc tải lại.");return null;}
@@ -136,7 +141,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
             @Override public void onPageStop(GeckoSession s,boolean success){if(s==session)state.setText(success?"": "Trang chưa tải xong. Kiểm tra mạng hoặc tải lại.");}
         });
         if(installedExtension!=null)next.getWebExtensionController().setMessageDelegate(installedExtension,new WebExtension.MessageDelegate(){
-            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);if(next==session&&pendingCarChannel!=null)sendCarChannel();port.setDelegate(new WebExtension.PortDelegate(){@Override public void onPortMessage(Object raw,WebExtension.Port source){if(carPlayback&&raw instanceof JSONObject){JSONObject value=(JSONObject)raw;if("tube".equals(value.optString("op"))&&active&&urls.get(next)!=null&&android.net.Uri.parse(urls.get(next)).getPath().startsWith("/tube")){QuangCarMediaService.tubeState(getContext(),QuangGeckoBrowser.this,value.optString("id"),value.optString("title","QuangTube"),value.optBoolean("playing"),value.optDouble("position",0));}else if("now".equals(value.optString("op"))){carTitle=value.optString("title").substring(0,Math.min(300,value.optString("title").length()));QuangCarMediaService.title(QuangGeckoBrowser.this,carTitle);}}}@Override public void onDisconnect(WebExtension.Port gone){controls.remove(next);}});}
+            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);if(next==session&&pendingCarChannel!=null)sendCarChannel();port.setDelegate(new WebExtension.PortDelegate(){@Override public void onPortMessage(Object raw,WebExtension.Port source){if(carPlayback&&raw instanceof JSONObject){JSONObject value=(JSONObject)raw;if("tube".equals(value.optString("op"))&&active&&urls.get(next)!=null&&android.net.Uri.parse(urls.get(next)).getPath().startsWith("/tube")){QuangCarMediaService.tubeState(getContext(),QuangGeckoBrowser.this,value.optString("id"),value.optString("title","QuangTube"),value.optBoolean("playing"),value.optDouble("position",0));}else if("now".equals(value.optString("op"))){carTitle=value.optString("title").substring(0,Math.min(300,value.optString("title").length()));QuangCarMediaService.title(QuangGeckoBrowser.this,carTitle);}}}@Override public void onDisconnect(WebExtension.Port gone){if(controls.get(next)==gone)controls.remove(next);}});}
         },"mayControl");
         next.open(runtime);tabs.add(next);switchTab(next);
     }
