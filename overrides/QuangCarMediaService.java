@@ -78,7 +78,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         }
     }
     public static void tubeState(Context context,QuangGeckoBrowser browser,String id,String label,boolean active,double seconds){
-        if(!id.matches("[A-Za-z0-9_-]{11}")||!Double.isFinite(seconds)||seconds<0||tubeStopped)return;
+        if(!id.matches("[A-Za-z0-9_-]{11}")||!Double.isFinite(seconds)||seconds<0||tubeStopped||(!webMode&&!active))return;
         tubeBrowser=browser;tubeId=id;tubeTitle=label;tubePosition=seconds;tubePlaying=active;tubeTyped=true;
         QuangAutoAudioBridge.record(context,id,label);
         if(tubeHandoff)return;
