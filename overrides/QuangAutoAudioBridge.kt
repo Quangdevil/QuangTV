@@ -23,7 +23,7 @@ object QuangAutoAudioBridge {
                     "tubeSource" -> {
                         val id=call.argument<String>("id") ?: ""
                         if(!id.matches(Regex("[A-Za-z0-9_-]{11}")))result.error("ID","Video không hợp lệ",null)
-                        else QuangYouTube.audioPlayback(app,"https://www.youtube.com/watch?v=$id") { item,error -> if(item!=null)result.success(item)else result.error("TUBE",error,null) }
+                        else QuangYouTube.audioPlayback(app,"https://www.youtube.com/watch?v=$id",call.argument<Boolean>("fresh")==true) { item,error -> if(item!=null)result.success(item)else result.error("TUBE",error,null) }
                     }
                     else -> result.notImplemented()
                 }

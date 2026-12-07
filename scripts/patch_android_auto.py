@@ -242,6 +242,12 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
           lastSourceError = error;
         }
       }
+      if (!prepared && selected.id.startsWith('tube:')) {
+        final renewed=await quangAutoLibrarySources(selected,fresh:true);
+        if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
+        for(final source in renewed){try{await _audioPlayer.setUrl(source,headers:quangAutoPlaybackHeaders(selected));prepared=true;break;}catch(error){lastSourceError=error;}}
+        if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
+      }
       if (!prepared) throw lastSourceError ?? StateError('Không có nguồn phát');
       final initial = extras?['positionMs'];
       if (initial is int && initial>0) await _audioPlayer.seek(Duration(milliseconds:initial));

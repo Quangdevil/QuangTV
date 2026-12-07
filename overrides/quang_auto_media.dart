@@ -154,8 +154,8 @@ Future<MediaItem?> quangAutoLibraryItem(String id,{http.Client? client}) async {
   return quangAutoMediaItem(id,client:client);
 }
 List<MediaItem> quangAutoQueue(MediaItem item)=>_autoSiblings[item.id] ?? [item];
-Future<List<String>> quangAutoLibrarySources(MediaItem item) async {
-  if(item.id.startsWith('tube:')) {final data=await _autoBridge.invokeMapMethod<String,dynamic>('tubeSource',{'id':item.id.substring(5)}).timeout(const Duration(seconds:25));final url=data?['url']?.toString() ?? '';final uri=Uri.tryParse(url);if(uri==null||uri.scheme!='https'||uri.host.isEmpty)throw StateError('Không có nguồn âm thanh YouTube');return [url];}
+Future<List<String>> quangAutoLibrarySources(MediaItem item,{bool fresh=false}) async {
+  if(item.id.startsWith('tube:')) {final data=await _autoBridge.invokeMapMethod<String,dynamic>('tubeSource',{'id':item.id.substring(5),'fresh':fresh}).timeout(const Duration(seconds:25));final url=data?['url']?.toString() ?? '';final uri=Uri.tryParse(url);if(uri==null||uri.scheme!='https'||uri.host.isEmpty)throw StateError('Không có nguồn âm thanh YouTube');return [url];}
   if(item.extras?['sources'] is List)return (item.extras!['sources'] as List).whereType<String>().toList();
   return quangAutoPlaybackSources(item);
 }

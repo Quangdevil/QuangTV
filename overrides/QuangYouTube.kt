@@ -154,21 +154,33 @@ object QuangYouTube {
             }catch(_:Exception){main.post{done(null,"Chưa lấy được nguồn phát. YouTube có thể yêu cầu xác minh hoặc nguồn cần cập nhật.")}}
         }
     }
-    fun audioPlayback(c:Context, url:String, done:(Map<String,Any>?,String?)->Unit) {
+    private val audioCache=java.util.concurrent.ConcurrentHashMap<String,Pair<Long,Map<String,Any>>>()
+    fun audioPlayback(c:Context, url:String, fresh:Boolean=false, done:(Map<String,Any>?,String?)->Unit) {
         warmUp(c)
         val page=try{canonical(url)}catch(_:Exception){done(null,"Liên kết YouTube không hợp lệ");return}
+        if(fresh)audioCache.remove(page)
+        val cached=audioCache[page]
+        if(cached!=null&&android.os.SystemClock.elapsedRealtime()-cached.first<300000){main.post{done(cached.second,null)};return}
         extractorWorker.execute {
             try {
                 prepare(c)
-                val info=StreamInfo.getInfo(ServiceList.YouTube,page)
+                var loaded:StreamInfo?=null;var failure:Exception?=null
+                repeat(2){if(loaded==null)try{loaded=StreamInfo.getInfo(ServiceList.YouTube,page)}catch(error:Exception){failure=error}}
+                val info=loaded ?: throw (failure ?: IllegalStateException("No stream information"))
                 require(info.ageLimit==0)
                 val streams=info.audioStreams.filter{it.isUrl && it.deliveryMethod==DeliveryMethod.PROGRESSIVE_HTTP}
                 val media=streams.firstOrNull{it.format==NPFormat.M4A}?.content
                     ?: streams.firstOrNull()?.content
                     ?: info.hlsUrl?.takeIf{it.startsWith("https://")}
                     ?: error("No audio stream")
-                main.post{done(mapOf("url" to media,"title" to info.name,"page" to page),null)}
-            }catch(_:Exception){main.post{done(null,"Chưa lấy được âm thanh YouTube. Thử chọn lại video hoặc kiểm tra mạng.")}}
+                val result=mapOf<String,Any>("url" to media,"title" to info.name,"page" to page)
+                if(audioCache.size>=8)audioCache.clear()
+                audioCache[page]=Pair(android.os.SystemClock.elapsedRealtime(),result)
+                main.post{done(result,null)}
+            }catch(error:Exception){
+                android.util.Log.w("QuangTube","Audio extraction failed: "+error.javaClass.simpleName)
+                main.post{done(null,"Chưa lấy được âm thanh YouTube. Thử chọn lại video hoặc kiểm tra mạng.")}
+            }
         }
     }
     fun showChoices(activity: Activity, url: String) {
