@@ -142,7 +142,7 @@ Future<List<MediaItem>> quangAutoBrowse(String parent,{http.Client? client,Strin
     if(query.isEmpty)try {rawRows.addAll(await _autoBridge.invokeListMethod<dynamic>('history') ?? []);}catch(_){}
     if(parent!='aa:history')try {rawRows.addAll(await _autoBridge.invokeListMethod<dynamic>('tubeCatalog',{'query':query}).timeout(const Duration(seconds:20)) ?? []);}catch(_){}
     final ids=<String>{};for(final raw in rawRows){if(raw is! Map)continue;final id=quangAutoTubeId(raw['url']?.toString() ?? '');if(id!=null&&ids.add(id))rows.add(MediaItem(id:'tube:$id',title:raw['title']?.toString() ?? 'YouTube',album:'QuangTube',playable:true,extras:{'resumeMs':raw['positionMs'] is num?(raw['positionMs'] as num).toInt():0}));}
-    return _remember([if(parent=='aa:tube'&&query.isEmpty)MediaItem(id:'aa:history',title:'Đã nghe · Tiếp tục',playable:false),...rows]);
+    return _remember([if(parent=='aa:tube'&&query.isEmpty)const MediaItem(id:'aa:history',title:'Đã nghe · Tiếp tục',playable:false),...rows]);
   }
   return [];
 }
