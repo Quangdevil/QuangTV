@@ -181,6 +181,8 @@ dependencies {
 ''')
     else:
         gradle.write_text(text)
+    if 'androidx.media:media:' not in gradle.read_text():
+        gradle.write_text(gradle.read_text() + "\ndependencies { implementation 'androidx.media:media:1.8.0' }\n")
     rules = app / 'proguard-rules.pro'
     text = rules.read_text()
     if '# QuangTV Auto projection' not in text:
