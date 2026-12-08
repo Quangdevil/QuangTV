@@ -74,7 +74,7 @@ public final class QuangAutoActivity extends CarActivity {
   audioList.setOnItemClickListener((list,row,index,id)->{android.media.browse.MediaBrowser.MediaItem item=items.get(index);if(item.isBrowsable())showAudioLibrary(item.getMediaId());else{if(allowed()&&"aa:history".equals(libraryParent)&&item.getMediaId().startsWith("tube:")){String video=item.getMediaId().substring(5);libraryOpen=false;open(MAY+"tube");browser.openTube(video,QuangAutoAudioBridge.resumePosition(this,video));return;}QuangCarMediaService.selectChannel(this,item.getMediaId());blocked.setText("Đang mở: "+item.getDescription().getTitle());}});
  }
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
- private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));b.setOnClickListener(v->{if(!allowed()){String group="QuangTV".equals(title)?"aa:tv":"QuangTube".equals(title)?"aa:tube":"Radio".equals(title)?"aa:radio":"Podcast".equals(title)?"aa:podcast":null;if(group!=null)showAudioLibrary(group);else updateGate();}else{libraryOpen=false;open(url);}});rail.addView(b,new LinearLayout.LayoutParams(-1,dp(52)));}
+ private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));b.setOnClickListener(v->{getCarUiController().getSearchController().hideSearchBox();getCarUiController().getStatusBarController().hideAppHeader();if(!allowed()){String group="QuangTV".equals(title)?"aa:tv":"QuangTube".equals(title)?"aa:tube":"Radio".equals(title)?"aa:radio":"Podcast".equals(title)?"aa:podcast":null;if(group!=null)showAudioLibrary(group);else updateGate();}else{libraryOpen=false;open(url);}});rail.addView(b,new LinearLayout.LayoutParams(-1,dp(52)));}
  private boolean allowed(){return sensors!=null&&sensors.monitor.allowed();}
  private void open(String url){
   if(!allowed()){updateGate();return;}
@@ -98,7 +98,7 @@ public final class QuangAutoActivity extends CarActivity {
   if(allow&&browser==null&&content!=null)open(MAY);
  }
  @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
- @Override public void onStop(){handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
+ @Override public void onStop(){if(browser!=null){QuangCarMediaService.enterAudioOnly(browser);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
  @Override public void onBackPressed(){if(browser!=null&&browser.back())return;super.onBackPressed();}
  @Override public void onDestroy(){destroyed=true;libraryRequest++;handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();if(browser!=null&&!browser.retainForAudio())browser.close();browser=null;browserListener=null;super.onDestroy();}
 }

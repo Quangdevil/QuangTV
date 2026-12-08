@@ -73,7 +73,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
     private static void controlTube(String action,double seconds){
         if(tubeBrowser==null)return;
         tubeBrowser.controlTube(action,seconds);
-        if(!tubeTyped&&webMedia!=null){
+        if(webMedia!=null){
             if("play".equals(action)||"seek".equals(action))webMedia.seekTo(seconds,false);
             if("play".equals(action))webMedia.play();else if("pause".equals(action))webMedia.pause();
         }
@@ -105,6 +105,9 @@ public final class QuangCarMediaService extends MediaBrowserService {
         instance.legacyController.getTransportControls().stop();controlTube(resume?"play":"seek",tubePosition);instance.publish();
     }
     private void playCurrent(){
+        if(webMode&&tubeBrowser!=null&&!tubeBrowser.isCarActive()){
+            tubeHandoff=true;Bundle extras=new Bundle();extras.putLong("positionMs",(long)(tubePosition*1000));nativePlay("tube:"+tubeId,extras);return;
+        }
         if(!webMode&&!nativeSelected&&webMedia!=null){webMode=true;}
         if(!webMode&&legacyController!=null){PlaybackState state=legacyController.getPlaybackState();if((state==null||state.getState()==PlaybackState.STATE_NONE||state.getState()==PlaybackState.STATE_STOPPED||state.getState()==PlaybackState.STATE_ERROR)&&lastNativeId!=null){nativePlay(lastNativeId,null);return;}}
 if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&webMedia!=null)webMedia.play();else withLegacy(()->legacyController.getTransportControls().play());}

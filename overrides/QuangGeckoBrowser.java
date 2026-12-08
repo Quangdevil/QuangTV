@@ -181,6 +181,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private void sendPendingTube(){WebExtension.Port port=controls.get(session);if(port==null||pendingTubeId==null)return;try{port.postMessage(new JSONObject().put("op","open-tube").put("id",pendingTubeId).put("position",pendingTubePosition/1000.0));pendingTubeId=null;}catch(JSONException ignored){}}
     public void controlTube(String action,double seconds){WebExtension.Port port=controls.get(session);if(port!=null)try{port.postMessage(new JSONObject().put("op","tube-control").put("action",action).put("position",Math.max(0,seconds)));}catch(JSONException ignored){}}
     public String carTitle(){return carTitle;}
+    public boolean isCarActive(){return active;}
     public void cancelCarSelection(){pendingCarChannel=null;WebExtension.Port port=controls.get(session);if(port!=null)try{port.postMessage(new JSONObject().put("op","cancel-channel"));}catch(JSONException ignored){}}
     public void attachCarListener(Listener value){listener=value;}
     public boolean retainForAudio(){
