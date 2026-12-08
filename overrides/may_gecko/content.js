@@ -1,16 +1,18 @@
 // Typed car controls and now-playing title; no eval or arbitrary URL execution.
 const port=browser.runtime.connectNative('mayControl');
-let channelRequest=0;
+let channelRequest=0,resumeTube=null,carControls=false;
 const report=()=>{const title=document.getElementById('channel-title')?.textContent?.trim();if(title)port.postMessage({op:'now',title:title.slice(0,300)});};
 document.addEventListener('playing',report,true);
 const titleNode=document.getElementById('channel-title');if(titleNode)new MutationObserver(report).observe(titleNode,{childList:true,subtree:true,characterData:true});
 port.onMessage.addListener(message=>{
+ if(message?.op==='car-controls'){carControls=message.enabled===true;return;}
  if(message?.op==='cancel-channel'){channelRequest++;return;}
  if(message?.op==='channel'&&typeof message.title==='string'&&message.title.length<=300){
    const normalize=text=>text.toLowerCase().replace(/\s*\(.*?\)|\s*\[(.*?)\]/g,'').replace(/\b(?:hd|sd|fhd|4k)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
    const wanted=normalize(message.title),request=++channelRequest;let tries=0;
    const select=()=>{if(request!==channelRequest)return;const button=[...document.querySelectorAll('.channel-choice')].find(b=>normalize(b.querySelector('.channel-name')?.textContent||'')===wanted);if(button){button.click();return;}if(++tries<60)setTimeout(select,200);};select();return;
  }
+ if(message?.op==='open-tube'&&/^[A-Za-z0-9_-]{11}$/.test(message.id)&&Number.isFinite(message.position)&&message.position>=0&&message.position<=604800){const input=document.getElementById('tube-query'),form=document.getElementById('tube-search');if(input&&form){resumeTube={id:message.id,position:message.position};input.value='https://www.youtube.com/watch?v='+message.id;form.requestSubmit();}return;}
  if(message?.op==='tube-control'){if(Number.isFinite(message.position)&&message.position>=0&&message.position<=604800&&(message.action==='play'||message.action==='seek'))tubeCommand('seekTo',[message.position,true]);if(message.action==='play')tubeCommand('playVideo');else if(message.action==='pause')tubeCommand('pauseVideo');return;}
  if(message?.op!=='search' ||typeof message.query!=='string'||message.query.length>2000)return;
  const input=document.getElementById('tube-query'),form=document.getElementById('tube-search');
@@ -27,6 +29,7 @@ if(typeof location!=='undefined'&&location.pathname.startsWith('/tube')){
  const report=()=>{const f=tubeFrame();if(!f)return;if(current!==f.id){current=f.id;seconds=0;state=-1;}
  const active=state>=0?(state===1||state===3):document.getElementById('tube-watch')?.classList.contains('is-playing');
  if(state<0&&!active)return;
+ if(resumeTube&&resumeTube.id===f.id&&state===1){const seek=resumeTube.position;resumeTube=null;tubeCommand('seekTo',[seek,true]);}
  port.postMessage({op:'tube',id:f.id,title:(document.getElementById('tube-title')?.textContent||'QuangTube').trim().slice(0,300),playing:!!active,position:seconds});};
  window.addEventListener('message',event=>{const f=tubeFrame();if(!f||event.source!==f.frame.contentWindow||event.origin!==f.origin)return;
  let data;try{data=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}
@@ -37,3 +40,6 @@ if(typeof location!=='undefined'&&location.pathname.startsWith('/tube')){
  const watch=document.getElementById('tube-watch');if(watch)new MutationObserver(report).observe(watch,{attributes:true,attributeFilter:['class']});
  const host=document.getElementById('tube-player');if(host)new MutationObserver(listen).observe(host,{childList:true});setInterval(listen,1000);listen();
 }
+
+// Delegate the car microphone button to Android Auto's input UI.
+document.addEventListener('click',event=>{if(carControls&&event.target?.closest?.('#tube-voice')){event.preventDefault();event.stopImmediatePropagation();port.postMessage({op:'voice-search'});}},true);

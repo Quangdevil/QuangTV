@@ -27,7 +27,9 @@ public final class QuangAutoService extends CarActivityService {
             throw error;
         }
     }
+    @Override public boolean onUnbind(android.content.Intent intent){QuangCarMediaService.disconnectCar();return super.onUnbind(intent);}
     @Override public void onDestroy() {
+        QuangCarMediaService.disconnectCar();
         if(audio!=null){audio.disconnect();audio=null;}
         super.onDestroy();
     }

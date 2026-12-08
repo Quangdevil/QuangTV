@@ -9,6 +9,12 @@ import 'package:tv_viewer/services/quang_auto_media.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Voice TV query remains TV rather than searching Tube', () async {
+    SharedPreferences.setMockInitialValues({'quangtv_auto_channels':jsonEncode([{'name':'VTV1 HD','url':'https://example.org/vtv1'}])});
+    final client=MockClient((request)async=>http.Response(jsonEncode({'radios':[],'podcasts':[]}),200));
+    final rows=await quangAutoSearch('phát kênh VTV1',client:client);
+    expect(rows.single.id,'https://example.org/vtv1');
+  });
   test('Auto root has four browsable libraries rather than a flat TV-only list', () async {
     final rows=await quangAutoBrowse(AudioService.browsableRootId);
     expect(rows.map((r)=>r.title),['Truyền hình','Radio','Podcast','QuangTube']);
@@ -32,13 +38,15 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('quangtv/auto_audio'),(call)async{
       calls.add(call.method);
       if(call.method=='tubeSource'){expect(call.arguments['id'],'aqz-KE-bpKQ');return {'url':'https://example.org/video.mp4'};}
-      return [{'url':'https://www.youtube.com/watch?v=aqz-KE-bpKQ','title':'QA video'},{'url':'https://youtube.com.evil/watch?v=aqz-KE-bpKQ','title':'invalid'}];
+      return [{'url':'https://www.youtube.com/watch?v=aqz-KE-bpKQ','title':'QA video','positionMs':42000},{'url':'https://youtube.com.evil/watch?v=aqz-KE-bpKQ','title':'invalid'}];
     });
-    final rows=await quangAutoBrowse('aa:tube');expect(rows.map((r)=>r.id),['tube:aqz-KE-bpKQ']);
-    expect(await quangAutoLibrarySources(rows.single),['https://example.org/video.mp4']);
+    final rows=await quangAutoBrowse('aa:tube');expect(rows.map((r)=>r.id),['aa:history','tube:aqz-KE-bpKQ']);
+    expect(await quangAutoLibrarySources(rows.last),['https://example.org/video.mp4']);
     expect(quangAutoTubeId('https://youtube.com.evil/watch?v=aqz-KE-bpKQ'),isNull);
     expect(await quangAutoLibraryItem('tube:not-authorized'),isNull);
     expect(calls,contains('tubeSource'));
+    final history=await quangAutoBrowse('aa:history');expect(history.single.extras?['resumeMs'],42000);
+    expect(history.single.id,'tube:aqz-KE-bpKQ');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('quangtv/auto_audio'),null);
   });
   test('Media browser reads shared public catalog and ignores malformed entries', () async {

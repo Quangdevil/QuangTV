@@ -38,6 +38,8 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private final boolean carPlayback;
     private String pendingCarChannel;
     private String carTitle="";
+    private String pendingTubeId;
+    private long pendingTubePosition;
     private final Map<GeckoSession,Boolean> canBack=new IdentityHashMap<>();
     private GeckoSession session;
     private boolean full, appPage, active=true, closed, ready;
@@ -141,7 +143,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
             @Override public void onPageStop(GeckoSession s,boolean success){if(s==session)state.setText(success?"": "Trang chưa tải xong. Kiểm tra mạng hoặc tải lại.");}
         });
         if(installedExtension!=null)next.getWebExtensionController().setMessageDelegate(installedExtension,new WebExtension.MessageDelegate(){
-            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);if(next==session&&pendingCarChannel!=null)sendCarChannel();port.setDelegate(new WebExtension.PortDelegate(){@Override public void onPortMessage(Object raw,WebExtension.Port source){if(carPlayback&&raw instanceof JSONObject){JSONObject value=(JSONObject)raw;if("tube".equals(value.optString("op"))&&active&&urls.get(next)!=null&&android.net.Uri.parse(urls.get(next)).getPath().startsWith("/tube")){QuangCarMediaService.tubeState(getContext(),QuangGeckoBrowser.this,value.optString("id"),value.optString("title","QuangTube"),value.optBoolean("playing"),value.optDouble("position",0));}else if("now".equals(value.optString("op"))){carTitle=value.optString("title").substring(0,Math.min(300,value.optString("title").length()));QuangCarMediaService.title(QuangGeckoBrowser.this,carTitle);}}}@Override public void onDisconnect(WebExtension.Port gone){if(controls.get(next)==gone)controls.remove(next);}});}
+            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);try{port.postMessage(new JSONObject().put("op","car-controls").put("enabled",carPlayback));}catch(JSONException ignored){}if(next==session)sendPendingTube();if(next==session&&pendingCarChannel!=null)sendCarChannel();port.setDelegate(new WebExtension.PortDelegate(){@Override public void onPortMessage(Object raw,WebExtension.Port source){if(carPlayback&&raw instanceof JSONObject){JSONObject value=(JSONObject)raw;if("voice-search".equals(value.optString("op"))&&listener!=null){listener.searchRequested();}else if("tube".equals(value.optString("op"))&&active&&urls.get(next)!=null&&android.net.Uri.parse(urls.get(next)).getPath().startsWith("/tube")){QuangCarMediaService.tubeState(getContext(),QuangGeckoBrowser.this,value.optString("id"),value.optString("title","QuangTube"),value.optBoolean("playing"),value.optDouble("position",0));}else if("now".equals(value.optString("op"))){carTitle=value.optString("title").substring(0,Math.min(300,value.optString("title").length()));QuangCarMediaService.title(QuangGeckoBrowser.this,carTitle);}}}@Override public void onDisconnect(WebExtension.Port gone){if(controls.get(next)==gone)controls.remove(next);}});}
         },"mayControl");
         next.open(runtime);tabs.add(next);switchTab(next);
     }
@@ -175,6 +177,8 @@ public final class QuangGeckoBrowser extends LinearLayout {
         }else navigate(text);
     }
     public boolean back(){if(menuView!=null){page.removeView(menuView);menuView=null;return true;}if(full){session.exitFullScreen();setFull(false);return true;}if(homeView!=null&&homeView.getVisibility()==VISIBLE)return false;if(session!=null&&Boolean.TRUE.equals(canBack.get(session)))session.goBack();else home();return true;}
+    public void openTube(String id,long positionMs){if(!id.matches("[A-Za-z0-9_-]{11}"))return;pendingTubeId=id;pendingTubePosition=Math.max(0,positionMs);sendPendingTube();}
+    private void sendPendingTube(){WebExtension.Port port=controls.get(session);if(port==null||pendingTubeId==null)return;try{port.postMessage(new JSONObject().put("op","open-tube").put("id",pendingTubeId).put("position",pendingTubePosition/1000.0));pendingTubeId=null;}catch(JSONException ignored){}}
     public void controlTube(String action,double seconds){WebExtension.Port port=controls.get(session);if(port!=null)try{port.postMessage(new JSONObject().put("op","tube-control").put("action",action).put("position",Math.max(0,seconds)));}catch(JSONException ignored){}}
     public String carTitle(){return carTitle;}
     public void cancelCarSelection(){pendingCarChannel=null;WebExtension.Port port=controls.get(session);if(port!=null)try{port.postMessage(new JSONObject().put("op","cancel-channel"));}catch(JSONException ignored){}}

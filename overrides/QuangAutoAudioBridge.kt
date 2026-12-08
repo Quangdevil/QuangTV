@@ -30,16 +30,33 @@ object QuangAutoAudioBridge {
             }
         }
     }
-    @JvmStatic fun record(context:Context,id:String,title:String) {
+    private val warming=java.util.concurrent.ConcurrentHashMap<String,Long>()
+    @JvmStatic fun prepare(context:Context,id:String) {
         if(!id.matches(Regex("[A-Za-z0-9_-]{11}")))return
-        val prefs=context.getSharedPreferences("quangtube_history",0)
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-(warming[id] ?: -300000L)<240000)return
+        warming[id]=now
+        QuangYouTube.audioPlayback(context.applicationContext,"https://www.youtube.com/watch?v=$id") { _,error -> if(error!=null)warming.remove(id) }
+    }
+    @JvmStatic fun record(context:Context,id:String,title:String) { save(context,id,title,null) }
+    @JvmStatic fun progress(context:Context,id:String,title:String,positionMs:Long) { save(context,id,title,positionMs.coerceAtLeast(0)) }
+    @Synchronized private fun save(context:Context,id:String,title:String,positionMs:Long?) {
+        if(!id.matches(Regex("[A-Za-z0-9_-]{11}")))return
+        val prefs=context.applicationContext.getSharedPreferences("quangtube_history",0)
         val old=try{JSONArray(prefs.getString("videos","[]"))}catch(_:Exception){JSONArray()}
-        val next=JSONArray().put(JSONObject().put("id",id).put("title",title.take(300)))
+        val prior=(0 until old.length()).mapNotNull{old.optJSONObject(it)}.firstOrNull{it.optString("id")==id}
+        val label=if(title.isBlank()||title=="QuangTube"||title=="null")prior?.optString("title") ?: "QuangTube" else title.take(300)
+        val item=JSONObject().put("id",id).put("title",label).put("positionMs",positionMs ?: prior?.optLong("positionMs",0) ?: 0)
+        val next=JSONArray().put(item)
         for(i in 0 until old.length())old.optJSONObject(i)?.let { if(it.optString("id")!=id&&next.length()<100)next.put(it) }
         prefs.edit().putString("videos",next.toString()).apply()
     }
-    private fun history(context:Context):List<Map<String,String>> {
+    @JvmStatic fun resumePosition(context:Context,id:String):Long {
+        val rows=try{JSONArray(context.applicationContext.getSharedPreferences("quangtube_history",0).getString("videos","[]"))}catch(_:Exception){JSONArray()}
+        return (0 until rows.length()).mapNotNull{rows.optJSONObject(it)}.firstOrNull{it.optString("id")==id}?.optLong("positionMs",0) ?: 0
+    }
+    private fun history(context:Context):List<Map<String,Any>> {
         val rows=try{JSONArray(context.getSharedPreferences("quangtube_history",0).getString("videos","[]"))}catch(_:Exception){JSONArray()}
-        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { it.optString("id").matches(Regex("[A-Za-z0-9_-]{11}")) }.map { mapOf("url" to "https://www.youtube.com/watch?v=${it.optString("id")}","title" to it.optString("title","Video YouTube")) }
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { it.optString("id").matches(Regex("[A-Za-z0-9_-]{11}")) }.map { mapOf<String,Any>("url" to "https://www.youtube.com/watch?v=${it.optString("id")}","title" to it.optString("title","QuangTube"),"positionMs" to it.optLong("positionMs",0)) }
     }
 }

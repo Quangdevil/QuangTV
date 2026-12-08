@@ -303,7 +303,7 @@ class BackgroundAudioHandler extends BaseAudioHandler with SeekHandler {
               ],
         systemActions: state == AudioProcessingState.idle
             ? const {}
-            : {MediaAction.play, MediaAction.pause, MediaAction.stop, MediaAction.seek, if(queue.value.length>1)...{MediaAction.skipToNext,MediaAction.skipToPrevious}},
+            : {MediaAction.play, MediaAction.pause, MediaAction.stop, MediaAction.seek, MediaAction.playFromSearch, if(queue.value.length>1)...{MediaAction.skipToNext,MediaAction.skipToPrevious}},
         processingState: state,
         playing: playing,
       ),

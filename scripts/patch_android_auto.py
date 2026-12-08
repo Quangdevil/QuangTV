@@ -211,7 +211,9 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
   @override
   Future<void> skipToPrevious() async {final rows=queue.value;final index=rows.indexWhere((r)=>r.id==mediaItem.value?.id);if(rows.length>1)await playFromMediaId(rows[(index-1+rows.length)%rows.length].id);}
   @override
-  Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {final rows=await quangAutoBrowse('aa:tube',query:query);if(rows.isNotEmpty)await playFromMediaId(rows.first.id);}
+  Future<List<MediaItem>> search(String query,[Map<String,dynamic>? extras]) => quangAutoSearch(query);
+  @override
+  Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {final rows=await search(query);if(rows.isNotEmpty)await playFromMediaId(rows.first.id);}
   @override
   Future<void> playFromMediaId(String mediaId, [Map<String, dynamic>? extras]) async {
     final request = ++_autoPlaybackGeneration;
@@ -249,7 +251,7 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
         if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
       }
       if (!prepared) throw lastSourceError ?? StateError('Không có nguồn phát');
-      final initial = extras?['positionMs'];
+      final initial = extras?['positionMs'] ?? selected.extras?['resumeMs'];
       if (initial is int && initial>0) await _audioPlayer.seek(Duration(milliseconds:initial));
       _isBackgroundActive = true;
       unawaited(_audioPlayer.play().catchError((Object error) async {
