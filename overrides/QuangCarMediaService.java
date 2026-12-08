@@ -101,7 +101,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         if(data==null||!java.util.Objects.equals(data.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),"tube:"+tubeId)||state==null||state.getState()==PlaybackState.STATE_BUFFERING)return;
         boolean resume=state.getState()==PlaybackState.STATE_PLAYING;
         long pos=state.getPosition();if(resume)pos+=(long)((SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed());
-        tubePosition=Math.max(0,pos)/1000.0;tubeHandoff=false;webMode=true;playing=resume;
+        tubePosition=Math.max(0,pos)/1000.0;tubeHandoff=false;instance.nativeSelected=false;webMode=true;playing=resume;
         instance.legacyController.getTransportControls().stop();controlTube(resume?"play":"seek",tubePosition);instance.publish();
     }
     private void playCurrent(){
@@ -109,7 +109,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         if(!webMode&&legacyController!=null){PlaybackState state=legacyController.getPlaybackState();if((state==null||state.getState()==PlaybackState.STATE_NONE||state.getState()==PlaybackState.STATE_STOPPED||state.getState()==PlaybackState.STATE_ERROR)&&lastNativeId!=null){nativePlay(lastNativeId,null);return;}}
 if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&webMedia!=null)webMedia.play();else withLegacy(()->legacyController.getTransportControls().play());}
     private void pauseCurrent(){if(webMode&&tubeBrowser!=null)controlTube("pause",tubePosition);else if(webMode&&webMedia!=null)webMedia.pause();else withLegacy(()->legacyController.getTransportControls().pause());}
-    public static void stopCurrent(){if(instance==null)return;instance.nativeRequest++;instance.nativeLoading=false;if(webMode)stopWeb();else {tubeStopped=true;tubeHandoff=false;tubePlaying=false;instance.withLegacy(()->instance.legacyController.getTransportControls().stop());}}
+    public static void stopCurrent(){if(instance==null)return;instance.saveProgress();instance.nativeRequest++;instance.nativeLoading=false;if(webMode)stopWeb();else {tubeStopped=true;tubeHandoff=false;tubePlaying=false;instance.withLegacy(()->instance.legacyController.getTransportControls().stop());}}
 
 
     public static void observe(Context context,QuangGeckoBrowser browser,GeckoSession session,
