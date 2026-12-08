@@ -117,7 +117,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
         if("play".equals(event)) {
             if(owner!=session) {owner=session;ownerId++;ownerToken=UUID.randomUUID().toString();position=0;duration=0;}
             if(tubeHandoff)return;
-            retained=browser;webMedia=media;if(instance!=null)instance.nativeSelected=false;webMode=true;playing=true;webPositionTime=SystemClock.elapsedRealtime();if(tubeBrowser==browser){tubeStopped=false;tubePlaying=true;QuangAutoAudioBridge.prepare(context,tubeId);}
+            retained=browser;webMedia=media;if(instance!=null)instance.nativeSelected=false;webMode=true;playing=true;tubeStopped=false;webPositionTime=SystemClock.elapsedRealtime();if(tubeBrowser==browser){tubePlaying=true;QuangAutoAudioBridge.prepare(context,tubeId);}
             if(!browser.carTitle().isEmpty())title=browser.carTitle();
             Context app=context.getApplicationContext();
             try {app.startForegroundService(new Intent(app,QuangCarMediaService.class));}
@@ -145,7 +145,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
         if(instance!=null)instance.publishState();
     }
     public static boolean owns(QuangGeckoBrowser browser) {return retained==browser&&(webMedia!=null||tubeBrowser==browser);}
-    public static boolean keep(QuangGeckoBrowser browser) {return owns(browser)&&(playing||tubeHandoff);}
+    public static boolean keep(QuangGeckoBrowser browser) {return owns(browser)&&!tubeStopped;}
     public static QuangGeckoBrowser takeRetained() {return retained!=null&&retained.getParent()==null?retained:null;}
     public static String currentTitle() {if(!webMode&&instance!=null&&instance.legacyController!=null&&instance.legacyController.getMetadata()!=null)return instance.legacyController.getMetadata().getString(MediaMetadata.METADATA_KEY_TITLE);return title;}
     public static boolean isPlaying() {if(!webMode&&instance!=null&&instance.legacyController!=null){PlaybackState state=instance.legacyController.getPlaybackState();return state!=null&&state.getState()==PlaybackState.STATE_PLAYING;}return playing;}
