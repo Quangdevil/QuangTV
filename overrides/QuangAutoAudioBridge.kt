@@ -36,7 +36,7 @@ object QuangAutoAudioBridge {
         val now=android.os.SystemClock.elapsedRealtime()
         if(now-(warming[id] ?: -300000L)<30000)return
         warming[id]=now
-        QuangYouTube.audioPlayback(context.applicationContext,"https://www.youtube.com/watch?v=$id") { _,error -> if(error!=null)warming.remove(id) }
+        QuangYouTube.audioPlayback(context.applicationContext,"https://www.youtube.com/watch?v=$id") { item,error -> if(error!=null)warming.remove(id) else item?.get("title")?.toString()?.let{record(context,id,it)} }
     }
     @JvmStatic fun record(context:Context,id:String,title:String) { save(context,id,title,null) }
     @JvmStatic fun progress(context:Context,id:String,title:String,positionMs:Long) { save(context,id,title,positionMs.coerceAtLeast(0)) }
@@ -45,7 +45,7 @@ object QuangAutoAudioBridge {
         val prefs=context.applicationContext.getSharedPreferences("quangtube_history",0)
         val old=try{JSONArray(prefs.getString("videos","[]"))}catch(_:Exception){JSONArray()}
         val prior=(0 until old.length()).mapNotNull{old.optJSONObject(it)}.firstOrNull{it.optString("id")==id}
-        val label=if(title.isBlank()||title=="QuangTube"||title=="null")prior?.optString("title") ?: "QuangTube" else title.take(300)
+        val label=if(title.isBlank()||title=="QuangTube"||title=="null"||title.equals("Video YouTube",ignoreCase=true))prior?.optString("title") ?: "QuangTube" else title.take(300)
         val item=JSONObject().put("id",id).put("title",label).put("positionMs",positionMs ?: prior?.optLong("positionMs",0) ?: 0)
         val next=JSONArray().put(item)
         for(i in 0 until old.length())old.optJSONObject(i)?.let { if(it.optString("id")!=id&&next.length()<100)next.put(it) }
