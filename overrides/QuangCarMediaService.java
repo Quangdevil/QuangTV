@@ -232,10 +232,11 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
         service.stopForeground(STOP_FOREGROUND_REMOVE);service.foreground=false;service.stopSelf();
     }
     public static void skip(int direction){if(instance!=null)instance.skipCurrent(direction);}
+    private static String channelName(String value){return String.valueOf(value).replaceAll("\\([^)]*\\)|\\[[^]]*\\]","").replaceAll("(?i)\\b(HD|SD|FHD|4K)\\b","").replaceAll("[^\\p{L}\\p{N}]","").toLowerCase(java.util.Locale.ROOT);}
     private void skipCurrent(int direction){
         if(!webMode&&legacyController!=null&&legacyController.getQueue()!=null&&legacyController.getQueue().size()>1){if(direction>0)legacyController.getTransportControls().skipToNext();else legacyController.getTransportControls().skipToPrevious();return;}
         String group=(tubeBrowser!=null&&webMode)||(lastNativeId!=null&&lastNativeId.startsWith("tube:"))?"aa:tube":"aa:tv";
-        chooseChildren(this,group,items->{ArrayList<MediaBrowser.MediaItem> rows=new ArrayList<>();for(MediaBrowser.MediaItem row:items)if(row.isPlayable())rows.add(row);if(rows.isEmpty())return;int index=-1;for(int i=0;i<rows.size();i++)if(rows.get(i).getMediaId().equals(webMode&&tubeBrowser!=null?"tube:"+tubeId:lastNativeId)||String.valueOf(rows.get(i).getDescription().getTitle()).equals(currentTitle()))index=i;nativePlay(rows.get((index+direction+rows.size())%rows.size()).getMediaId(),null);});
+        chooseChildren(this,group,items->{ArrayList<MediaBrowser.MediaItem> rows=new ArrayList<>();for(MediaBrowser.MediaItem row:items)if(row.isPlayable())rows.add(row);if(rows.isEmpty())return;int index=-1;for(int i=0;i<rows.size();i++)if(rows.get(i).getMediaId().equals(webMode&&tubeBrowser!=null?"tube:"+tubeId:lastNativeId)||channelName(String.valueOf(rows.get(i).getDescription().getTitle())).equals(channelName(currentTitle())))index=i;if(index<0&&direction<0)index=0;nativePlay(rows.get((index+direction+rows.size())%rows.size()).getMediaId(),null);});
     }
     private void searchItems(String query,java.util.function.Consumer<List<MediaBrowser.MediaItem>> ready){
         final android.support.v4.media.MediaBrowserCompat[] client=new android.support.v4.media.MediaBrowserCompat[1];final boolean[] done={false};

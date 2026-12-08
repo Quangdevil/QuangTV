@@ -34,7 +34,7 @@ object QuangAutoAudioBridge {
     @JvmStatic fun prepare(context:Context,id:String) {
         if(!id.matches(Regex("[A-Za-z0-9_-]{11}")))return
         val now=android.os.SystemClock.elapsedRealtime()
-        if(now-(warming[id] ?: -300000L)<240000)return
+        if(now-(warming[id] ?: -300000L)<30000)return
         warming[id]=now
         QuangYouTube.audioPlayback(context.applicationContext,"https://www.youtube.com/watch?v=$id") { _,error -> if(error!=null)warming.remove(id) }
     }
