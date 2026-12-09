@@ -26,7 +26,7 @@ Testing was silent: Android 17 emulator `-no-audio`, DHU consumer receiver `SDL_
 - Typed `nhac` by tapping actual DHU keyboard keys: suggestions included `nhạc remix`, `nhạc chill`. Changed the text to `nhac tre`: suggestions changed to `nhạc trẻ`, `nhạc trẻ remix`, `nhạc trẻ 2026`.
 - Tapped `nhạc trẻ`: the search overlay closed and 19 actual results appeared with thumbnails, authors and durations. Long titles ended in ellipses rather than wrapping through the list.
 - Returned to moving state and selected the first result: real native audio playback, matching selected title/artist/artwork. Mini-player Pause stopped active playback; Play resumed at the saved position; Next selected and played the second result (Ness Remix).
-- TV list 95, Radio 10, Podcast 9 and podcast episodes 80 rendered in the same row layout. Nested podcast navigation and Back worked while the current Tube audio continued.
+- TV list 95, Radio 10, Podcast 9 and podcast episodes 80 rendered in the same row layout. Opened nested podcast episodes and switched back to TV while the current Tube audio continued.
 - Opened a known public Tube history item while parked and manually pressed YouTube Play: real picture and Gecko AAudio playback; saved volume remained 26%. The new page-cleaner scripts did not prevent playback.
 - Switched back to moving: image hidden and playback transferred to native AudioTrack. Quit DHU while playing without Stop: active app audio clients 0. Crash buffer empty.
 
