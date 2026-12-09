@@ -150,7 +150,15 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
     public static boolean owns(QuangGeckoBrowser browser) {return retained==browser&&(webMedia!=null||tubeBrowser==browser);}
     public static boolean keep(QuangGeckoBrowser browser) {return owns(browser)&&!tubeStopped;}
     public static QuangGeckoBrowser takeRetained() {return retained!=null&&retained.getParent()==null?retained:null;}
-    public static String currentGroup(){String id=webMode&&tubeBrowser!=null?"tube:"+tubeId:instance==null?null:instance.lastNativeId;if(id==null)return null;return id.startsWith("tube:")?"aa:tube":id.startsWith("aa:radio:")?"aa:radio":id.startsWith("aa:episode:")?"aa:podcast":id.startsWith("http://")||id.startsWith("https://")?"aa:tv":null;}
+    public static String currentGroup() {
+        if(webMode)return tubeBrowser!=null?"aa:tube":"aa:tv";
+        String id=instance==null?null:instance.lastNativeId;
+        if(id==null)return null;
+        if(id.startsWith("tube:"))return "aa:tube";
+        if(id.startsWith("aa:radio:"))return "aa:radio";
+        if(id.startsWith("aa:episode:"))return "aa:podcast";
+        return id.startsWith("http://")||id.startsWith("https://")?"aa:tv":null;
+    }
     public static String currentTitle() {if(!webMode&&instance!=null&&instance.legacyController!=null&&instance.legacyController.getMetadata()!=null)return instance.legacyController.getMetadata().getString(MediaMetadata.METADATA_KEY_TITLE);return title;}
     public static boolean isPlaying() {if(!webMode&&instance!=null&&instance.legacyController!=null){PlaybackState state=instance.legacyController.getPlaybackState();return state!=null&&state.getState()==PlaybackState.STATE_PLAYING;}return playing;}
     public static long currentOwnerId() {return ownerId;}

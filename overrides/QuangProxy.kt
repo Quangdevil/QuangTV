@@ -65,12 +65,12 @@ object QuangProxy {
         if (stamp == applied) return
         relay?.close(); relay = null; applied = null
         if (value.optBoolean("enabled")) {
+            val manager = c.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val next = QuangProxyRelay(value.getString("type"), value.getString("host"), value.getInt("port"), value.optString("user"), value.optString("password"), QuangProxyRelay.Connector { socket, host, port ->
                 if (!value.optBoolean("bypassVpn")) socket.connect(InetSocketAddress(host, port), 12000)
                 else {
                     // Bind just the proxy uplink, and resolve DNS on the same network.
                     // Android/VPN policy may forbid bypass. Never retry through VPN.
-                    val manager = c.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                     val network = manager.allNetworks.firstOrNull { candidate ->
                         val caps = manager.getNetworkCapabilities(candidate)
                         caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
