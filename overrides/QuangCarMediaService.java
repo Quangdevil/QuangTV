@@ -150,6 +150,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
     public static boolean owns(QuangGeckoBrowser browser) {return retained==browser&&(webMedia!=null||tubeBrowser==browser);}
     public static boolean keep(QuangGeckoBrowser browser) {return owns(browser)&&!tubeStopped;}
     public static QuangGeckoBrowser takeRetained() {return retained!=null&&retained.getParent()==null?retained:null;}
+    public static String currentMediaId(){return webMode?(tubeBrowser!=null?"tube:"+tubeId:""):instance==null||instance.lastNativeId==null?"":instance.lastNativeId;}
     public static String currentGroup() {
         if(webMode)return tubeBrowser!=null?"aa:tube":"aa:tv";
         String id=instance==null?null:instance.lastNativeId;

@@ -30,6 +30,26 @@ object QuangAutoAudioBridge {
             }
         }
     }
+    private val suggestWorker=java.util.concurrent.ThreadPoolExecutor(2,2,30,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(1),java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy())
+    @JvmStatic fun suggest(query:String,done:java.util.function.Consumer<List<String>>) {
+        val q=query.trim().take(100)
+        if(q.length<2||q.contains("://")){done.accept(emptyList());return}
+        suggestWorker.execute {
+            val rows=try {
+                val c=java.net.URL("https://may-viet-web-proxy.daquang.workers.dev/api/iptv/tube-suggest").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout=4000;c.readTimeout=4000;c.requestMethod="POST";c.doOutput=true
+                c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Origin","https://may-viet-web-proxy.daquang.workers.dev")
+                try {c.outputStream.use{it.write(JSONObject().put("query",q).toString().toByteArray(Charsets.UTF_8))}
+                    if(c.responseCode!=200)emptyList() else {
+                        val body=c.inputStream.bufferedReader().use{it.readText().take(65536)}
+                        val values=JSONObject(body).optJSONArray("suggestions") ?: JSONArray()
+                        (0 until minOf(values.length(),6)).map{values.optString(it).take(160)}.filter{it.isNotBlank()}
+                    }
+                }finally{c.disconnect()}
+            }catch(_:Exception){emptyList<String>()}
+            android.os.Handler(android.os.Looper.getMainLooper()).post{done.accept(rows)}
+        }
+    }
     private val warming=java.util.concurrent.ConcurrentHashMap<String,Long>()
     @JvmStatic fun prepare(context:Context,id:String) {
         if(!id.matches(Regex("[A-Za-z0-9_-]{11}")))return

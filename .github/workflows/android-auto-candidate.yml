@@ -48,7 +48,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/parked-tests"
           javac -d "$RUNNER_TEMP/parked-tests" overrides/ParkedSensorMonitor.java tests/auto_probe/ParkedSensorMonitorTest.java
           java -cp "$RUNNER_TEMP/parked-tests" ParkedSensorMonitorTest
-          node --test tests/car_tube_controls.test.js tests/tube_volume.test.js tests/youtube_skip.test.js
+          node --test tests/car_tube_controls.test.js tests/tube_volume.test.js tests/youtube_skip.test.js tests/may_ad_policy.test.js
           javac -d "$RUNNER_TEMP/parked-tests" overrides/QuangProxyRelay.java tests/proxy/ConnectorTest.java
           java -cp "$RUNNER_TEMP/parked-tests" app.tvviewer.player.ConnectorTest
           python3 scripts/patch_quangtv.py

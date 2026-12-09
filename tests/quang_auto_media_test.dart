@@ -38,9 +38,11 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('quangtv/auto_audio'),(call)async{
       calls.add(call.method);
       if(call.method=='tubeSource'){expect(call.arguments['id'],'aqz-KE-bpKQ');return {'url':'https://example.org/video.mp4'};}
-      return [{'url':'https://www.youtube.com/watch?v=aqz-KE-bpKQ','title':'QA video','positionMs':42000},{'url':'https://youtube.com.evil/watch?v=aqz-KE-bpKQ','title':'invalid'}];
+      return [{'url':'https://www.youtube.com/watch?v=aqz-KE-bpKQ','title':'QA video','positionMs':42000,'author':'QA Artist','duration':245},{'url':'https://youtube.com.evil/watch?v=aqz-KE-bpKQ','title':'invalid'}];
     });
     final rows=await quangAutoBrowse('aa:tube');expect(rows.map((r)=>r.id),['aa:history','tube:aqz-KE-bpKQ']);
+    expect(rows.last.artUri.toString(),'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg');
+    expect(rows.last.artist,'QA Artist');expect(rows.last.duration,const Duration(seconds:245));expect(rows.last.extras?['durationMs'],245000);
     expect(await quangAutoLibrarySources(rows.last),['https://example.org/video.mp4']);
     expect(quangAutoTubeId('https://youtube.com.evil/watch?v=aqz-KE-bpKQ'),isNull);
     expect(await quangAutoLibraryItem('tube:not-authorized'),isNull);

@@ -141,14 +141,14 @@ Future<List<MediaItem>> quangAutoBrowse(String parent,{http.Client? client,Strin
     final rows=<MediaItem>[];final rawRows=<dynamic>[];
     if(query.isEmpty)try {rawRows.addAll(await _autoBridge.invokeListMethod<dynamic>('history') ?? []);}catch(_){}
     if(parent!='aa:history')try {rawRows.addAll(await _autoBridge.invokeListMethod<dynamic>('tubeCatalog',{'query':query}).timeout(const Duration(seconds:20)) ?? []);}catch(_){}
-    final ids=<String>{};for(final raw in rawRows){if(raw is! Map)continue;final id=quangAutoTubeId(raw['url']?.toString() ?? '');if(id!=null&&ids.add(id))rows.add(MediaItem(id:'tube:$id',title:raw['title']?.toString() ?? 'YouTube',album:'QuangTube',playable:true,extras:{'resumeMs':raw['positionMs'] is num?(raw['positionMs'] as num).toInt():0}));}
+    final ids=<String>{};for(final raw in rawRows){if(raw is! Map)continue;final id=quangAutoTubeId(raw['url']?.toString() ?? '');if(id!=null&&ids.add(id))rows.add(MediaItem(id:'tube:$id',title:raw['title']?.toString() ?? 'YouTube',album:'QuangTube',artist:raw['author']?.toString(),artUri:Uri.https('i.ytimg.com','/vi/$id/hqdefault.jpg'),duration:raw['duration'] is num&&(raw['duration'] as num)>0?Duration(seconds:(raw['duration'] as num).toInt()):null,playable:true,extras:{'author':raw['author']?.toString() ?? 'QuangTube','durationMs':raw['duration'] is num?(raw['duration'] as num).toInt()*1000:0,'resumeMs':raw['positionMs'] is num?(raw['positionMs'] as num).toInt():0}));}
     return _remember([if(parent=='aa:tube'&&query.isEmpty)const MediaItem(id:'aa:history',title:'Đã nghe · Tiếp tục',playable:false),...rows]);
   }
   return [];
 }
 Future<MediaItem?> quangAutoLibraryItem(String id,{http.Client? client}) async {
   if(_autoLibrary.containsKey(id))return _autoLibrary[id];
-  if(id.startsWith('tube:')) {try {final rows=await _autoBridge.invokeListMethod<dynamic>('history') ?? [];for(final raw in rows){if(raw is Map&&'tube:${quangAutoTubeId(raw['url']?.toString() ?? '')}'==id)return _remember([MediaItem(id:id,title:raw['title']?.toString() ?? 'YouTube',album:'QuangTube',playable:true,extras:{'resumeMs':raw['positionMs'] is num?(raw['positionMs'] as num).toInt():0})]).single;}}catch(_){}return null;}
+  if(id.startsWith('tube:')) {try {final rows=await _autoBridge.invokeListMethod<dynamic>('history') ?? [];for(final raw in rows){if(raw is Map&&'tube:${quangAutoTubeId(raw['url']?.toString() ?? '')}'==id)return _remember([MediaItem(id:id,title:raw['title']?.toString() ?? 'YouTube',album:'QuangTube',artist:raw['author']?.toString(),artUri:Uri.https('i.ytimg.com','/vi/$id/hqdefault.jpg'),duration:raw['duration'] is num&&(raw['duration'] as num)>0?Duration(seconds:(raw['duration'] as num).toInt()):null,playable:true,extras:{'author':raw['author']?.toString() ?? 'QuangTube','durationMs':raw['duration'] is num?(raw['duration'] as num).toInt()*1000:0,'resumeMs':raw['positionMs'] is num?(raw['positionMs'] as num).toInt():0})]).single;}}catch(_){}return null;}
   if(id.startsWith('aa:radio:')){await quangAutoBrowse('aa:radio',client:client);return _autoLibrary[id];}
   if(id.startsWith('aa:episode:')){final parts=id.split(':');if(parts.length==4)await quangAutoBrowse('aa:podcast:${parts[2]}',client:client);return _autoLibrary[id];}
   return quangAutoMediaItem(id,client:client);

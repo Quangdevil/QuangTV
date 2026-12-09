@@ -19,7 +19,7 @@ def patch(app=APP):
     shutil.copyfile(sdk, app / 'libs/aauto.aar')
     source = app / 'src/main/java/app/tvviewer/player'
     source.mkdir(parents=True, exist_ok=True)
-    for name in ('QuangAutoActivity.java', 'QuangAutoService.java', 'QuangCarMediaService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangAutoAudioBridge.kt', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
+    for name in ('QuangAutoActivity.java', 'QuangCarArtwork.java', 'QuangAutoService.java', 'QuangCarMediaService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangAutoAudioBridge.kt', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
         shutil.copyfile(ROOT / 'overrides' / name, source / name)
 
     car_source = app / 'src/main/java/app/quangtv/car'
@@ -112,7 +112,7 @@ def patch(app=APP):
     manifest.write_text(text)
     assets = app / 'src/main/assets/may_gecko'
     assets.mkdir(parents=True, exist_ok=True)
-    for name in ('manifest.json', 'background.js', 'content.js', 'youtube_skip.js'):
+    for name in ('manifest.json', 'background.js', 'content.js', 'youtube_skip.js', 'ad_policy.js', 'clean_page.js'):
         shutil.copyfile(ROOT / 'overrides/may_gecko' / name, assets / name)
     activity = app / 'src/main/kotlin/app/tvviewer/player/MainActivity.kt'
     if activity.exists():
