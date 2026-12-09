@@ -1,6 +1,9 @@
 package app.tvviewer.player
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.io.IOException
 import android.os.Handler
 import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
@@ -46,7 +49,7 @@ object QuangProxy {
         val value = config(c)
         ensure(c)
         return mapOf("enabled" to value.optBoolean("enabled"), "host" to value.optString("host"), "port" to value.optInt("port", 0),
-            "type" to value.optString("type", "http"), "user" to value.optString("user"), "hasPassword" to value.optString("password").isNotEmpty(), "localPort" to (relay?.port() ?: 0))
+            "type" to value.optString("type", "http"), "user" to value.optString("user"), "hasPassword" to value.optString("password").isNotEmpty(), "localPort" to (relay?.port() ?: 0), "bypassVpn" to value.optBoolean("bypassVpn"))
     }
     @Synchronized fun ensure(c: Context) {
         val value = try { config(c) } catch (e: Exception) {
@@ -62,7 +65,25 @@ object QuangProxy {
         if (stamp == applied) return
         relay?.close(); relay = null; applied = null
         if (value.optBoolean("enabled")) {
-            val next = QuangProxyRelay(value.getString("type"), value.getString("host"), value.getInt("port"), value.optString("user"), value.optString("password"))
+            val next = QuangProxyRelay(value.getString("type"), value.getString("host"), value.getInt("port"), value.optString("user"), value.optString("password"), QuangProxyRelay.Connector { socket, host, port ->
+                if (!value.optBoolean("bypassVpn")) socket.connect(InetSocketAddress(host, port), 12000)
+                else {
+                    // Bind just the proxy uplink, and resolve DNS on the same network.
+                    // Android/VPN policy may forbid bypass. Never retry through VPN.
+                    val manager = c.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val network = manager.allNetworks.firstOrNull { candidate ->
+                        val caps = manager.getNetworkCapabilities(candidate)
+                        caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    } ?: throw IOException("NO_PHYSICAL_NETWORK")
+                    try {
+                        network.bindSocket(socket)
+                        val address = network.getByName(host)
+                        socket.connect(InetSocketAddress(address, port), 12000)
+                    } catch (e: Exception) { throw IOException("PHYSICAL_PROXY_ROUTE_FAILED", e) }
+                }
+            })
             relay = next
             ProxySelector.setDefault(object : ProxySelector() {
                 override fun select(uri: URI): List<Proxy> {
@@ -86,7 +107,7 @@ object QuangProxy {
         var password = args["password"] as? String ?: ""
         if (password.isEmpty() && user.isNotEmpty() && host == previous.optString("host") && port == previous.optInt("port") && user == previous.optString("user")) password = previous.optString("password")
         if (enabled && (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) || host.isEmpty() || host.contains('/') || host.contains(':') || host.any { it.isWhitespace() } || port !in 1..65535 || type !in listOf("http", "https", "socks5"))) throw IllegalArgumentException("Cấu hình không hợp lệ hoặc WebView cần cập nhật")
-        val value = JSONObject().put("enabled", enabled).put("host", host).put("port", port).put("type", type).put("user", user).put("password", password)
+        val value = JSONObject().put("enabled", enabled).put("host", host).put("port", port).put("type", type).put("user", user).put("password", password).put("bypassVpn", args["bypassVpn"] as? Boolean ?: previous.optBoolean("bypassVpn"))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key())
         val body = cipher.doFinal(value.toString().toByteArray(Charsets.UTF_8))
         check(prefs(c).edit().putString("encrypted", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)+":"+Base64.encodeToString(body, Base64.NO_WRAP)).putBoolean("enabled", enabled).commit())
@@ -95,7 +116,7 @@ object QuangProxy {
     }
     fun toggle(c: Context, enabled: Boolean) {
         val v = config(c)
-        save(c, mapOf("enabled" to enabled, "type" to v.optString("type", "http"), "host" to v.optString("host"), "port" to v.optInt("port"), "user" to v.optString("user"), "password" to v.optString("password")))
+        save(c, mapOf("enabled" to enabled, "type" to v.optString("type", "http"), "host" to v.optString("host"), "port" to v.optInt("port"), "user" to v.optString("user"), "password" to v.optString("password"), "bypassVpn" to v.optBoolean("bypassVpn")))
     }
     fun applyWeb(c: Context, done: () -> Unit, failed: () -> Unit) {
         try {

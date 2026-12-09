@@ -16,7 +16,7 @@ class _QuangProxyScreenState extends State<QuangProxyScreen> {
   final password = TextEditingController();
   final checkUrl = TextEditingController(text: "https://web.telegram.org/k/");
   String type = 'http';
-  bool enabled = false, busy = true, hasPassword = false;
+  bool enabled = false, busy = true, hasPassword = false, bypassVpn = false;
   String message = '';
   @override
   void initState() { super.initState(); _load(); }
@@ -29,7 +29,7 @@ class _QuangProxyScreenState extends State<QuangProxyScreen> {
       final savedPort = value['port'] as int? ?? 0;
       port.text = savedPort == 0 ? '' : '$savedPort';
       user.text = value['user'] as String? ?? '';
-      setState(() { type = value['type'] as String? ?? 'http'; enabled = value['enabled'] == true; hasPassword = value['hasPassword'] == true; });
+      setState(() { type = value['type'] as String? ?? 'http'; enabled = value['enabled'] == true; bypassVpn = value['bypassVpn'] == true; hasPassword = value['hasPassword'] == true; });
     } on PlatformException { if (mounted) setState(() => message = 'Không đọc được cấu hình cũ. Hãy nhập và lưu lại.'); }
     finally { if (mounted) setState(() => busy = false); }
   }
@@ -39,7 +39,7 @@ class _QuangProxyScreenState extends State<QuangProxyScreen> {
     }
     setState(() { busy = true; message = ''; });
     try {
-      final value = await bridge.invokeMapMethod<String, dynamic>('proxySave', {'enabled': enabled, 'type': type, 'host': host.text.trim(), 'port': int.tryParse(port.text) ?? 0, 'user': user.text.trim(), 'password': password.text});
+      final value = await bridge.invokeMapMethod<String, dynamic>('proxySave', {'enabled': enabled, 'bypassVpn': bypassVpn, 'type': type, 'host': host.text.trim(), 'port': int.tryParse(port.text) ?? 0, 'user': user.text.trim(), 'password': password.text});
       QuangNetwork.update(value);
       if (!mounted) return false;
       setState(() { hasPassword = value?['hasPassword'] == true; message = 'Đã lưu cấu hình. Bật/tắt tại nút VPN ứng dụng trên màn hình IPTV.'; });
@@ -77,6 +77,7 @@ class _QuangProxyScreenState extends State<QuangProxyScreen> {
       TextField(controller: port, enabled: !busy, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Cổng')),
       TextField(controller: user, enabled: !busy, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(labelText: 'Tài khoản')),
       TextField(controller: password, enabled: !busy, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: 'Mật khẩu', hintText: hasPassword ? 'Để trống để giữ mật khẩu đã lưu' : null)),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Socket proxy qua Wi-Fi / di động'), subtitle: const Text('Tách kết nối tới proxy khỏi VPN hệ thống nếu Android cho phép. VPN khóa mạng có thể chặn; không tự chuyển đường khi lỗi. Cần lưu cấu hình.'), value: bypassVpn, onChanged: busy ? null : (value) => setState(() => bypassVpn = value)),
       const SizedBox(height: 16),
       FilledButton(onPressed: busy ? null : _save, child: const Text('Lưu cấu hình')),
       const Divider(height: 32),

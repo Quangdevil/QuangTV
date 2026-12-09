@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const sent=[],commands=[];let native,listener,click;
+const sent=[],commands=[];let native;const clickListeners=[];const click=event=>clickListeners.forEach(fn=>fn(event));const messageListeners=[];const listener=event=>messageListeners.forEach(fn=>fn(event));
 const frame={id:'tube-frame-1',src:'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?enablejsapi=1',contentWindow:{postMessage(raw,origin){commands.push([JSON.parse(raw),origin]);}}};
-const document={getElementById(id){if(id==='tube-title')return {textContent:'QA Tube'};if(id==='tube-watch')return {classList:{contains(){return true;}}};return null;},addEventListener(name,fn){if(name==='click')click=fn;},querySelector(){return frame;}};
-vm.runInNewContext(fs.readFileSync('overrides/may_gecko/content.js','utf8'),{document,location:{pathname:'/tube'},URL,MutationObserver:class{observe(){}},setInterval(){},window:{addEventListener(name,fn){listener=fn;}},browser:{runtime:{connectNative(){return {postMessage(message){sent.push(message);},onMessage:{addListener(fn){native=fn;}}};}}}});
+const document={getElementById(id){if(id==='tube-title')return {textContent:'QA Tube'};if(id==='tube-watch')return {classList:{contains(){return true;}}};return null;},addEventListener(name,fn){if(name==='click')clickListeners.push(fn);},querySelector(){return frame;}};
+vm.runInNewContext(fs.readFileSync('overrides/may_gecko/content.js','utf8'),{document,location:{pathname:'/tube'},URL,MutationObserver:class{observe(){}},setInterval(){},window:{addEventListener(name,fn){messageListeners.push(fn);}},browser:{runtime:{connectNative(){return {postMessage(message){sent.push(message);},onMessage:{addListener(fn){native=fn;}}};}}}});
 listener({source:{},origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:20}})});assert.equal(sent.filter(x=>x.position===20).length,0);
 listener({source:frame.contentWindow,origin:'https://evil.example',data:JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:20}})});assert.equal(sent.filter(x=>x.position===20).length,0);
 listener({source:frame.contentWindow,origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:20}})});assert.equal(sent.at(-1).id,'aqz-KE-bpKQ');assert.equal(sent.at(-1).position,20);assert.equal(sent.at(-1).playing,true);
@@ -12,6 +12,6 @@ assert.equal(commands.at(-1)[1],'https://www.youtube-nocookie.com');console.log(
 
 listener({source:frame.contentWindow,origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:2,currentTime:30}})});assert.equal(sent.at(-1).playing,false,'explicit paused state overrides stale webpage playing class');
 
-let intercepted=false;const microphone={target:{closest(){return true;}},preventDefault(){intercepted=true;},stopImmediatePropagation(){}};
+let intercepted=false;const microphone={target:{closest(selector){return selector==='#tube-voice';}},preventDefault(){intercepted=true;},stopImmediatePropagation(){}};
 click(microphone);assert.equal(intercepted,false,'phone microphone keeps its own handler');
 native({op:'car-controls',enabled:true});click(microphone);assert.equal(intercepted,true);assert.equal(sent.at(-1).op,'voice-search');

@@ -9,6 +9,8 @@ import javax.net.ssl.*;
 
 /** Loopback HTTP bridge. TLS is tunneled, never decrypted. No direct fallback. */
 public final class QuangProxyRelay implements AutoCloseable {
+    public interface Connector { void connect(Socket socket, String host, int port) throws IOException; }
+    private final Connector connector;
     public final String type, host, user, password;
     public final int upstreamPort;
     private final ServerSocket server;
@@ -19,6 +21,10 @@ public final class QuangProxyRelay implements AutoCloseable {
     private volatile boolean closed;
 
     public QuangProxyRelay(String type, String host, int port, String user, String password) throws IOException {
+        this(type,host,port,user,password,(socket,server,serverPort)->socket.connect(new InetSocketAddress(server,serverPort),12000));
+    }
+    public QuangProxyRelay(String type, String host, int port, String user, String password, Connector connector) throws IOException {
+        this.connector=Objects.requireNonNull(connector);
         if (!Arrays.asList("http", "https", "socks5").contains(type) || host.isEmpty() || host.contains("\r") || host.contains("\n") || port < 1 || port > 65535) throw new IOException("Invalid proxy configuration");
         this.type=type; this.host=host; this.upstreamPort=port; this.user=user; this.password=password;
         server=new ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"));
@@ -54,7 +60,7 @@ public final class QuangProxyRelay implements AutoCloseable {
     private Socket upstream(String target, int port) throws IOException {
         Socket s=new Socket(Proxy.NO_PROXY); sockets.add(s);
         try {
-            s.connect(new InetSocketAddress(host, upstreamPort),12000); s.setSoTimeout(120000); s.setTcpNoDelay(true);
+            connector.connect(s,host,upstreamPort); s.setSoTimeout(120000); s.setTcpNoDelay(true);
             if(type.equals("https")) {
                 SSLSocket tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(s,host,upstreamPort,true);
                 SSLParameters params=tls.getSSLParameters(); params.setEndpointIdentificationAlgorithm("HTTPS"); tls.setSSLParameters(params); tls.startHandshake(); sockets.remove(s); s=tls; sockets.add(s);

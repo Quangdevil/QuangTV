@@ -112,7 +112,7 @@ def patch(app=APP):
     manifest.write_text(text)
     assets = app / 'src/main/assets/may_gecko'
     assets.mkdir(parents=True, exist_ok=True)
-    for name in ('manifest.json', 'background.js', 'content.js'):
+    for name in ('manifest.json', 'background.js', 'content.js', 'youtube_skip.js'):
         shutil.copyfile(ROOT / 'overrides/may_gecko' / name, assets / name)
     activity = app / 'src/main/kotlin/app/tvviewer/player/MainActivity.kt'
     if activity.exists():

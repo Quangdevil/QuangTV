@@ -43,3 +43,20 @@ if(typeof location!=='undefined'&&location.pathname.startsWith('/tube')){
 
 // Delegate the car microphone button to Android Auto's input UI.
 document.addEventListener('click',event=>{if(carControls&&event.target?.closest?.('#tube-voice')){event.preventDefault();event.stopImmediatePropagation();port.postMessage({op:'voice-search'});}},true);
+
+// Keep the user's volume authoritative: iframe state can lag behind range input.
+if(typeof location!=='undefined'&&location.pathname.startsWith('/tube')){
+ const key='quangtube.volume.v1';let desired=70;
+ try{const saved=localStorage.getItem(key);if(saved!==null&&Number.isFinite(Number(saved)))desired=Math.max(0,Math.min(100,Number(saved)));}catch{}
+ let lastNonzero=desired||70,lastFrame='',lastSent=0;
+ const paint=()=>{const slider=document.getElementById('tube-volume'),value=document.getElementById('tube-volume-value'),mute=document.getElementById('tube-mute');if(slider)slider.value=String(desired);if(value)value.value=desired+'%';if(mute){mute.textContent=desired?'🔊':'🔇';mute.setAttribute('aria-label',desired?'Tắt tiếng YouTube':'Bật tiếng YouTube');}};
+ const apply=()=>{tubeCommand('setVolume',[desired]);tubeCommand(desired?'unMute':'mute');lastSent=Date.now();paint();};
+ const change=value=>{const n=Number(value);if(!Number.isFinite(n))return;desired=Math.max(0,Math.min(100,n));if(desired)lastNonzero=desired;try{localStorage.setItem(key,String(desired));}catch{}apply();};
+ for(const name of ['input','change'])document.addEventListener(name,event=>{if(event.target?.id==='tube-volume'){event.stopImmediatePropagation();change(event.target.value);}},true);
+ document.addEventListener('click',event=>{if(event.target?.closest?.('#tube-mute')){event.preventDefault();event.stopImmediatePropagation();change(desired?0:lastNonzero);}},true);
+ window.addEventListener('message',event=>{const f=tubeFrame();if(!f||event.source!==f.frame.contentWindow||event.origin!==f.origin)return;let data;try{data=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}if(data?.event!=='infoDelivery')return;
+  const info=data.info||{},actual=info.muted===true?0:info.volume;
+  // A new iframe or an old onReady default must not reset the saved choice.
+  if(lastFrame!==f.frame.id||(Number.isFinite(actual)&&Math.abs(actual-desired)>0.5&&Date.now()-lastSent>500)){lastFrame=f.frame.id;apply();}else paint();
+ });paint();
+}
