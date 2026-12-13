@@ -24,7 +24,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   testWidgets('Phone Tube keeps audio in background and respects stop', (tester) async {
-    SharedPreferences.setMockInitialValues({'quangtv_background_audio':true});
+    SharedPreferences.setMockInitialValues({});
     final handler = await initAudioService();
     const modules = MethodChannel('quangtv/modules');
     const browser = MethodChannel('quangtv/browser');
@@ -45,7 +45,7 @@ void main() {
       return player!.controller?.value.isPlaying==true && (player!.controller?.value.position.inSeconds ?? 0)>1;
     });
     expect(player!.backgroundEnabled,true);
-    expect((await SharedPreferences.getInstance()).getBool('quangtv_background_audio'),true);
+    expect((await SharedPreferences.getInstance()).getBool('quangtube_background_audio'),isNot(false));
     await browser.invokeMethod<void>('phoneAudioUiReady');
     for(final stop in [false,true]) {
       await browser.invokeMethod<void>('phoneAudioBackground');

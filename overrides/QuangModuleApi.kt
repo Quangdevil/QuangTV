@@ -134,6 +134,7 @@ object QuangModuleApi {
                     }catch(e:Exception){main.post{result.error("BROWSE",e.message ?: "Không mở được trang",null)}}finally{connection?.disconnect()}
                 }
             }
+            "suggest" -> QuangYouTube.suggest(call.argument<String>("query") ?: ""){result.success(it)}
             "catalog" -> {
                 val query=(call.argument<String>("query") ?: "").take(300)
                 workers.execute {

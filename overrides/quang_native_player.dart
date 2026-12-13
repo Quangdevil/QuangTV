@@ -18,6 +18,7 @@ class QuangNativePlayer extends StatefulWidget {
   final bool embedded;
   final bool active;
   final ValueChanged<bool>? onFullscreenChanged;
+  final ValueChanged<bool>? onBackgroundChanged;
   @visibleForTesting
   final List<String>? fallbackOverride;
   const QuangNativePlayer({
@@ -28,6 +29,7 @@ class QuangNativePlayer extends StatefulWidget {
     this.embedded = false,
     this.active = true,
     this.onFullscreenChanged,
+    this.onBackgroundChanged,
     this.fallbackOverride,
   });
   @override
@@ -46,12 +48,20 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
   bool get backgroundAllowed => widget.channel.country != 'Private';
   Future<void> _loadBackgroundPreference() async {
     final prefs = await SharedPreferences.getInstance();
-    if (mounted && backgroundAllowed) setState(() => backgroundEnabled = prefs.getBool('quangtv_background_audio') ?? false);
+    if (!mounted || !backgroundAllowed) return;
+    setState(() => backgroundEnabled = prefs.getBool(_backgroundPreferenceKey) ?? (widget.channel.country == 'YouTube'));
+    WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted)widget.onBackgroundChanged?.call(backgroundEnabled);});
+    if (!resumed) await _applyActivity();
   }
+  String get _backgroundPreferenceKey => widget.channel.country == 'YouTube' ? 'quangtube_background_audio' : 'quangtv_background_audio';
+  Future<void> toggleBackgroundPlayback() => _toggleBackground();
   Future<void> _toggleBackground() async {
     setState(() => backgroundEnabled = !backgroundEnabled);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('quangtv_background_audio', backgroundEnabled);
+    await prefs.setBool(_backgroundPreferenceKey, backgroundEnabled);
+    if (!mounted) return;
+    widget.onBackgroundChanged?.call(backgroundEnabled);
+    if (!resumed) await _applyActivity();
     _revealControls();
   }
   bool controlsVisible = true;
@@ -120,6 +130,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
     super.initState();
     resumed = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    backgroundEnabled = widget.channel.country == 'YouTube';
     volume = widget.startMuted ? 0 : 1;
     controlsVisible = !widget.embedded;
     _scheduleControlsHide();
@@ -158,7 +169,15 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive) return;
+    if (state == AppLifecycleState.inactive) {
+      // Publish the media service while the Activity is still visible, before
+      // Home/screen-lock moves it fully into the background.
+      if (widget.active && backgroundAllowed && backgroundEnabled && !userPaused) {
+        resumed = false;
+        _applyActivity();
+      }
+      return;
+    }
     resumed = state == AppLifecycleState.resumed;
     _applyActivity();
   }

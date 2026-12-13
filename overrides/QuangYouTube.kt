@@ -122,6 +122,33 @@ object QuangYouTube {
             } catch (_: Exception) { main.post { done(null, "Chưa lấy được nguồn YouTube. Video có thể bị hạn chế, yêu cầu xác minh hoặc bộ trích xuất cần cập nhật.") } }
         }
     }
+    private class SuggestionTask(val query:String,val done:(List<String>)->Unit):Runnable {
+        private val finished=java.util.concurrent.atomic.AtomicBoolean(false)
+        fun finish(rows:List<String>){if(finished.compareAndSet(false,true))main.post{done(rows)}}
+        override fun run(){finish(fetchSuggestions(query))}
+    }
+    private val suggestWorker=java.util.concurrent.ThreadPoolExecutor(2,2,30,java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(1),java.util.concurrent.RejectedExecutionHandler { task,executor ->
+        // Complete replaced channel requests too; never leave a Dart reply pending.
+        (executor.queue.poll() as? SuggestionTask)?.finish(emptyList())
+        if(executor.isShutdown)(task as? SuggestionTask)?.finish(emptyList()) else executor.execute(task)
+    })
+    fun suggest(query:String,done:(List<String>)->Unit) {
+        val q=query.trim().take(100)
+        if(q.length<2||q.contains("://")){done(emptyList());return}
+        suggestWorker.execute(SuggestionTask(q,done))
+    }
+    private fun fetchSuggestions(q:String):List<String> = try {
+        val c=java.net.URL("https://may-viet-web-proxy.daquang.workers.dev/api/iptv/tube-suggest").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout=4000;c.readTimeout=4000;c.requestMethod="POST";c.doOutput=true
+        c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Origin","https://may-viet-web-proxy.daquang.workers.dev")
+        try {c.outputStream.use{it.write(JSONObject().put("query",q).toString().toByteArray(Charsets.UTF_8))}
+            if(c.responseCode!=200)emptyList() else {
+                val body=c.inputStream.bufferedReader().use{it.readText().take(65536)}
+                val values=JSONObject(body).optJSONArray("suggestions") ?: org.json.JSONArray()
+                (0 until minOf(values.length(),6)).map{values.optString(it).take(160)}.filter{it.isNotBlank()}
+            }
+        }finally{c.disconnect()}
+    }catch(_:Exception){emptyList<String>()}
     fun catalog(c:Context, query:String, done:(List<Map<String,Any>>?,String?)->Unit) {
         warmUp(c)
         extractorWorker.execute {
