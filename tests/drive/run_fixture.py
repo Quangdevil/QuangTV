@@ -12,7 +12,7 @@ def tap(label):
   sh('input','swipe','500','1700','500','650','250');time.sleep(.3)
  raise AssertionError('missing '+label)
 assert sh("getprop","ro.kernel.qemu").strip()=="1", "Run only on an isolated emulator"
-assert "vn.vietmap.live.Fixture" in sh("dumpsys","package","vn.vietmap.live"), "Synthetic fixture required"
+assert ".Fixture" in sh("cmd","package","resolve-activity","--brief","vn.vietmap.live"), "Synthetic fixture required"
 # Seed the same schema saved by phone calibration, with nonpersonal fixture labels only.
 profile={'version':1,'home':'Trang chính thử nghiệm','finish':'Trang chính thử nghiệm','login':[{'label':'Đăng nhập'}],'settings':[{'label':'Cài đặt'},{'label':'Camera','checked':True},{'label':'Giữ nhạc','checked':True},{'label':'Ngưỡng'},{'label':'3 km/h'},{'label':'Trở về'}]}
 sh('am','force-stop','app.quangtv.driveqa')

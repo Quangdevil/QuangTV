@@ -28,6 +28,10 @@ Notification permission is requested separately. Status notifications do not gua
 - Java compilation against Android API 36.
 - Pure retry/selector policy tests, including persisted state and clock rollback.
 - Android 17 emulator QA harness with a deliberately labelled simulated Vietmap UI: saved-account login and restoration of camera/music toggles and 3 km/h selection passed. This fixture is not the real Vietmap application and is never distributed as Vietmap.
+- Floating-picker calibration captured the six-button settings route before navigation; replay of that actual learned profile after fixture logout/reset restored camera/music toggles and the 3 km/h selection.
+- Missing-control test stopped after its timeout without reporting readiness or changing unrelated settings.
 - Real Vietmap, Samsung and vehicle behavior remain unverified.
 
 Run the fixture only in an isolated emulator without real `vn.vietmap.live` installed. `tests/drive/build_harness.py` builds explicitly labelled QA APKs; `tests/drive/run_fixture.py` installs a private, synthetic learned profile and checks the fixture's resulting settings. It requires the QA and fixture APKs to be installed first. Do not install the fixture on a personal phone.
+
+For the calibration test, run `adb shell am instrument -w app.quangtv.drivetests/app.quangtv.drivetests.DriveLearningTest` after the seeded test. Its instrumentation targets the fixture, not the assistant: instrumenting the accessibility-service app itself would terminate that service. It uses `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`; shell `uiautomator dump` temporarily disconnects ordinary accessibility services and must not be used while teaching. Then run `tests/drive/test_learned_replay.py` and `tests/drive/test_failure.py`.
