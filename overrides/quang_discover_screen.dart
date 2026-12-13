@@ -86,6 +86,12 @@ class _QuangDiscoverScreenState extends State<QuangDiscoverScreen> {
       builder: (sheetContext) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const ListTile(title: Text('Cài đặt', style: TextStyle(fontWeight: FontWeight.bold))),
         if (const bool.fromEnvironment('QUANGTV_AUTO'))
+          ListTile(leading: const Icon(Icons.auto_mode), title: const Text('Lên xe · Vietmap'), subtitle: const Text('Đăng nhập lại và khôi phục cảnh báo'), onTap: () async {
+            Navigator.pop(sheetContext);
+            try { await const MethodChannel('quangtv/auto').invokeMethod<void>('drive'); }
+            on PlatformException { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Không mở được chế độ Lên xe'))); }
+          }),
+        if (const bool.fromEnvironment('QUANGTV_AUTO'))
           ListTile(leading: const Icon(Icons.directions_car_outlined), title: const Text('Chẩn đoán Android Auto'), onTap: () async {
             Navigator.pop(sheetContext);
             try { await const MethodChannel('quangtv/auto').invokeMethod<void>('diagnostics'); }

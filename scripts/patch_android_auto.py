@@ -19,7 +19,7 @@ def patch(app=APP):
     shutil.copyfile(sdk, app / 'libs/aauto.aar')
     source = app / 'src/main/java/app/tvviewer/player'
     source.mkdir(parents=True, exist_ok=True)
-    for name in ('QuangAutoActivity.java', 'QuangCarArtwork.java', 'QuangAutoService.java', 'QuangCarMediaService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangAutoAudioBridge.kt', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
+    for name in ('QuangDrivePolicy.java', 'QuangDriveAccessibilityService.java', 'QuangDriveActivity.java', 'QuangAutoActivity.java', 'QuangCarArtwork.java', 'QuangAutoService.java', 'QuangCarMediaService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangAutoAudioBridge.kt', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
         shutil.copyfile(ROOT / 'overrides' / name, source / name)
 
     car_source = app / 'src/main/java/app/quangtv/car'
@@ -67,6 +67,30 @@ def patch(app=APP):
         text = text.replace('</application>', '<service android:name="app.tvviewer.player.QuangCarMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback" android:label="Mây · Điều khiển phát" android:icon="@drawable/quang_auto_video"><intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter></service></application>')
     manifest.write_text(text)
 
+    # Opt-in phone automation; the service can inspect only Vietmap Live.
+    text = manifest.read_text()
+    if 'android:name="app.tvviewer.player.QuangDriveActivity"' not in text:
+        text = text.replace('</application>', '''
+        <activity android:name="app.tvviewer.player.QuangDriveActivity" android:exported="false"
+            android:label="Lên xe · Vietmap" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <service android:name="app.tvviewer.player.QuangDriveAccessibilityService"
+            android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="QuangTV · Lên xe Vietmap">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/quang_drive_accessibility" />
+        </service></application>''')
+    manifest.write_text(text)
+    res = app / 'src/main/res'
+    (res / 'xml').mkdir(parents=True, exist_ok=True)
+    (res / 'values').mkdir(parents=True, exist_ok=True)
+    (res / 'values/quang_drive.xml').write_text('''<resources><string name="quang_drive_description">Tự bấm các nút đã học trong Vietmap Live khi kết nối xe. Chỉ đọc giao diện Vietmap, lưu thao tác trên máy; không lưu mật khẩu hoặc OTP. Bật và học thao tác khi xe đã đỗ.</string></resources>''')
+    (res / 'xml/quang_drive_accessibility.xml').write_text('''<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+        android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeNotificationStateChanged"
+        android:packageNames="vn.vietmap.live" android:accessibilityFeedbackType="feedbackGeneric"
+        android:notificationTimeout="150" android:canRetrieveWindowContent="true"
+        android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+        android:description="@string/quang_drive_description" android:settingsActivity="app.tvviewer.player.QuangDriveActivity" />''')
+
     # Current Gecko requires API 37.2 and AGP 9. Keep Flutter 3.44's supported
     # legacy DSL/Kotlin flags; this applies to the isolated Auto flavor only.
     android_root = app.parent
@@ -108,6 +132,8 @@ def patch(app=APP):
             text = text.replace('<queries>', '<queries><package android:name="com.example.kinginstaller" />', 1)
         else:
             text = text.replace('</manifest>', '<queries><package android:name="com.example.kinginstaller" /></queries></manifest>')
+    if 'package android:name="vn.vietmap.live"' not in text:
+        text = text.replace('<queries>', '<queries><package android:name="vn.vietmap.live" /><provider android:authorities="androidx.car.app.connection" />', 1)
     ET.fromstring(text)
     manifest.write_text(text)
     assets = app / 'src/main/assets/may_gecko'
@@ -125,6 +151,8 @@ def patch(app=APP):
             } else result.notImplemented()
         }
 ''', 1)
+        if 'call.method == "drive"' not in kotlin:
+            kotlin = kotlin.replace('if (call.method == "diagnostics") {', 'if (call.method == "drive") {\n                startActivity(Intent(this, QuangDriveActivity::class.java)); result.success(null)\n            } else if (call.method == "diagnostics") {')
         activity.write_text(kotlin)
 
     # AudioService's default BaseAudioHandler returns an empty browser tree.
