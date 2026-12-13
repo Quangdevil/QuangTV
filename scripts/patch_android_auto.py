@@ -85,7 +85,7 @@ def patch(app=APP):
     (res / 'values').mkdir(parents=True, exist_ok=True)
     (res / 'values/quang_drive.xml').write_text('''<resources><string name="quang_drive_description">Tự bấm các nút đã học trong Vietmap Live khi kết nối xe. Chỉ đọc giao diện Vietmap, lưu thao tác trên máy; không lưu mật khẩu hoặc OTP. Bật và học thao tác khi xe đã đỗ.</string></resources>''')
     (res / 'xml/quang_drive_accessibility.xml').write_text('''<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-        android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeNotificationStateChanged"
+        android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewScrolled|typeNotificationStateChanged"
         android:packageNames="vn.vietmap.live" android:accessibilityFeedbackType="feedbackGeneric"
         android:notificationTimeout="150" android:canRetrieveWindowContent="true"
         android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
