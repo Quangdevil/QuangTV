@@ -48,7 +48,7 @@ class AutoPatchTest(unittest.TestCase):
             self.assertIsNone(audio.find('intent-filter'))
             unified = application.find("service[@" + A + "name='app.tvviewer.player.QuangCarMediaService']")
             self.assertEqual('true', unified.get(A + 'exported'))
-            self.assertEqual('android.media.browse.MediaBrowserService', unified.find('intent-filter/action').get(A + 'name'))
+            self.assertIsNone(unified.find('intent-filter'))
             service = application.find("service[@" + A + "name='app.tvviewer.player.QuangAutoService']")
             self.assertEqual('true', service.get(A + 'exported'))
             self.assertEqual('com.google.android.gms.car.category.CATEGORY_PROJECTION',

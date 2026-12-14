@@ -26,7 +26,7 @@ public final class Fixture extends Activity {
  void screen(){body=new LinearLayout(this);body.setOrientation(1);body.setPadding(0,300,0,0);setContentView(body);}
  void button(String text,Runnable action){Button b=new Button(this);b.setText(text);b.setOnClickListener(v->action.run());body.addView(b);}
  void text(String value){TextView t=new TextView(this);t.setText(value);body.addView(t);}
- void login(){screen();text("SIMULATION ONLY - NOT VIETMAP");button("Đăng nhập",()->{getPreferences(0).edit().clear().apply();home();});}
+ void login(){screen();text("SIMULATION ONLY - NOT VIETMAP");text("Đăng nhập");button("Đăng nhập",()->{getPreferences(0).edit().clear().apply();home();});}
  void home(){screen();text("Trang chính thử nghiệm");button("Cài đặt",()->settings());button("Đăng xuất thử",()->login());}
  void settings(){screen();toggle("Camera", "camera");toggle("Giữ nhạc", "music");button("Ngưỡng",()->threshold());button("Trở về",()->home());}
  void threshold(){screen();button("3 km/h",()->{getPreferences(0).edit().putInt("speed",3).apply();settings();});}

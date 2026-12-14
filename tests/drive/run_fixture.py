@@ -14,11 +14,12 @@ def tap(label):
 assert sh("getprop","ro.kernel.qemu").strip()=="1", "Run only on an isolated emulator"
 assert ".Fixture" in sh("cmd","package","resolve-activity","--brief","vn.vietmap.live"), "Synthetic fixture required"
 # Seed the same schema saved by phone calibration, with nonpersonal fixture labels only.
-profile={'version':1,'home':'Trang chính thử nghiệm','finish':'Trang chính thử nghiệm','login':[{'label':'Đăng nhập'}],'settings':[{'label':'Cài đặt'},{'label':'Camera','checked':True},{'label':'Giữ nhạc','checked':True},{'label':'Ngưỡng'},{'label':'3 km/h'},{'label':'Trở về'}]}
+profile={'version':1,'home':'Trang chính thử nghiệm','finish':'Trang chính thử nghiệm','login':[{'id':'old.generated.login.id','label':'  Đăng\nnhập  '}],'settings':[{'label':'Cài đặt'},{'label':'Camera','checked':True},{'label':'Giữ nhạc','checked':True},{'label':'Ngưỡng'},{'label':'3 km/h'},{'label':'Trở về'}]}
 sh('am','force-stop','app.quangtv.driveqa')
 root=E.Element('map');E.SubElement(root,'boolean',name='enabled',value='true');E.SubElement(root,'string',name='profile').text=json.dumps(profile,ensure_ascii=False)
 p=Path('.local-tests/drive/prefs.xml');E.ElementTree(root).write(p,encoding='utf-8',xml_declaration=True)
 subprocess.run([adb,'push',str(p),'/data/local/tmp/drive-prefs.xml'],check=True,stdout=subprocess.DEVNULL)
+sh('run-as','app.quangtv.driveqa','mkdir','-p','shared_prefs')
 sh('run-as','app.quangtv.driveqa','cp','/data/local/tmp/drive-prefs.xml','shared_prefs/quang_drive_v1.xml')
 sh('am','start','-n','app.quangtv.driveqa/app.tvviewer.player.QuangDriveActivity');time.sleep(2)
 sh('settings','put','secure','enabled_accessibility_services','app.quangtv.driveqa/app.tvviewer.player.QuangDriveAccessibilityService');sh('settings','put','secure','accessibility_enabled','1');time.sleep(2)

@@ -64,7 +64,10 @@ def patch(app=APP):
     text = re.sub(r'(<service\b[^>]*android:name="com\.ryanheise\.audioservice\.AudioService"[^>]*android:exported=")true(")',r'\g<1>false\2',text)
     text = re.sub(r'(<service\b[^>]*android:name="com\.ryanheise\.audioservice\.AudioService"[^>]*>)(.*?)(</service>)',lambda m:m.group(1)+re.sub(r'<intent-filter>.*?</intent-filter>','',m.group(2),flags=re.S)+m.group(3),text,flags=re.S)
     if 'android:name="app.tvviewer.player.QuangCarMediaService"' not in text:
-        text = text.replace('</application>', '<service android:name="app.tvviewer.player.QuangCarMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback" android:label="Mây · Điều khiển phát" android:icon="@drawable/quang_auto_video"><intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter></service></application>')
+        text = text.replace('</application>', '<service android:name="app.tvviewer.player.QuangCarMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback" android:label="Mây · Điều khiển phát" android:icon="@drawable/quang_auto_video"></service></application>')
+    # Keep explicit in-app binding and the active MediaSession, but do not
+    # advertise a second media-browser launcher alongside Mây · Video.
+    text = re.sub(r'(<service\b[^>]*android:name="app\.tvviewer\.player\.QuangCarMediaService"[^>]*>)(.*?)(</service>)', lambda m: m.group(1) + re.sub(r'<intent-filter>.*?</intent-filter>', '', m.group(2), flags=re.S) + m.group(3), text, flags=re.S)
     manifest.write_text(text)
 
     # Opt-in phone automation; the service can inspect only Vietmap Live.

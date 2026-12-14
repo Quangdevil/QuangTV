@@ -1,10 +1,8 @@
 package app.tvviewer.player
 
 import android.app.Activity
-import android.app.PictureInPictureParams
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
 import android.graphics.Color
 import android.view.View
 import android.view.WindowManager
@@ -152,12 +150,6 @@ class QuangTubeActivity : Activity() {
             }
             override fun onHideCustomView() { exitFullscreen() }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            setPictureInPictureParams(PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .setAutoEnterEnabled(true)
-                .build())
-        }
         try {
             // The IPTV switch represents the app's persisted proxy state. Turn it off
             // before loading YouTube so no requests use the paid relay.
@@ -275,15 +267,6 @@ class QuangTubeActivity : Activity() {
         fullscreenCallback?.onCustomViewHidden()
         fullscreenCallback = null
         web.visibility = View.VISIBLE
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            packageManager.hasSystemFeature("android.software.picture_in_picture")) {
-            try { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
-            catch (_: Exception) { }
-        }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {

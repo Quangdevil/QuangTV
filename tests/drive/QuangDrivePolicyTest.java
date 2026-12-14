@@ -10,6 +10,7 @@ public final class QuangDrivePolicyTest {
         check(QuangDrivePolicy.matches("id","Đăng nhập","id","Đăng nhập"));
         check(!QuangDrivePolicy.matches("id","Đăng nhập","id","Xóa tài khoản"));
         check(!QuangDrivePolicy.matches("id","","different",""));
+        check(QuangDrivePolicy.matches("id","  Đăng\nnhập ","id","ĐĂNG NHẬP"));
         System.out.println("PASS: bounded retries and exact selectors");
     }
 }

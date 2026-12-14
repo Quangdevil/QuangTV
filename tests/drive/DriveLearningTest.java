@@ -28,11 +28,20 @@ public final class DriveLearningTest extends Instrumentation {
     click("Chọn bước ("+i+")","app.quangtv.driveqa",false);Thread.sleep(300);
     click(labels[i],"app.quangtv.driveqa",true);Thread.sleep(1200);
    }
-   click("Về QuangTV để lưu","app.quangtv.driveqa",false);Thread.sleep(500);
-   click("Lưu lần học vừa thực hiện","app.quangtv.driveqa",true);Thread.sleep(500);
+   click("Hoàn tất và lưu","app.quangtv.driveqa",false);Thread.sleep(900);
    Thread.sleep(1200);
    boolean saved=false;for(AccessibilityNodeInfo n:nodes())if(String.valueOf(n.getText()).startsWith("Đã lưu 6 bước"))saved=true;
    if(!saved)throw new AssertionError("Six learned steps were not saved");
+   click("Dừng mode","app.quangtv.driveqa",true);Thread.sleep(500);
+   getTargetContext().startActivity(new Intent().setClassName("vn.vietmap.live","vn.vietmap.live.Fixture").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(500);
+   click("Đăng xuất thử","vn.vietmap.live",false);Thread.sleep(400);
+   getTargetContext().startActivity(new Intent().setClassName("app.quangtv.driveqa","app.tvviewer.player.QuangDriveActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(500);
+   click("2. Học thao tác đăng nhập","app.quangtv.driveqa",true);Thread.sleep(2300);
+   click("Chọn bước (0)","app.quangtv.driveqa",false);Thread.sleep(300);
+   click("Đăng nhập","app.quangtv.driveqa",true);Thread.sleep(1400);
+   click("Hoàn tất và lưu","app.quangtv.driveqa",false);Thread.sleep(1300);
+   boolean loginSaved=false;for(AccessibilityNodeInfo n:nodes())if(String.valueOf(n.getText()).startsWith("Đã lưu 1 bước đăng nhập"))loginSaved=true;
+   if(!loginSaved)throw new AssertionError("Login teaching while mode disabled did not save");
    result.putString("stream","PASS: floating picker learned navigation, toggle states and threshold selection from synthetic UI\n");finish(Activity.RESULT_OK,result);
   }catch(Throwable e){result.putString("stream","FAIL: "+e+"\n");finish(Activity.RESULT_CANCELED,result);}
  }

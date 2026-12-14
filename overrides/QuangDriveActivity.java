@@ -9,9 +9,9 @@ import android.widget.*;
 /** Phone setup. Calibration is performed once while parked, against the user's actual VML version. */
 public final class QuangDriveActivity extends Activity {
     private TextView state;
-    private EditText home,finish;
+    private TextView summary;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private final Runnable refresh=new Runnable(){public void run(){state.setText(QuangDriveAccessibilityService.prefs(QuangDriveActivity.this).getString("status","Chưa thiết lập"));handler.postDelayed(this,1000);}};
+    private final Runnable refresh=new Runnable(){public void run(){state.setText(QuangDriveAccessibilityService.prefs(QuangDriveActivity.this).getString("status","Chưa thiết lập"));summary.setText(QuangDriveAccessibilityService.profileSummary(QuangDriveActivity.this));handler.postDelayed(this,1000);}};
     private QuangDriveAccessibilityService service(){
         QuangDriveAccessibilityService s=QuangDriveAccessibilityService.instance;
         if(s==null)Toast.makeText(this,"Bật Trợ năng Lên xe · Vietmap trước",Toast.LENGTH_LONG).show();return s;
@@ -30,18 +30,14 @@ public final class QuangDriveActivity extends Activity {
         button(body,"1. Cấp quyền Trợ năng",()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         button(body,"Cho phép thông báo",()->{if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},71);});
         button(body,"Cài đặt chạy nền của QuangTV",()->startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
-        TextView instructions=new TextView(this);instructions.setText("Học đăng nhập: mở sẵn trang có tài khoản đã lưu. Bấm Học, dùng bảng nổi Chọn bước để chọn lần lượt các nút đăng nhập. App lưu nút trước rồi mới bấm.\nHọc cài đặt: bắt đầu từ trang chính Vietmap. Dùng Chọn bước để đi qua các cảnh báo, ngưỡng vượt tốc và âm thanh. Dùng Cuộn lên/xuống trên bảng nổi nếu cần. Với công tắc đã bật, chọn hai lần để trạng thái cuối đúng ý anh. Cuối cùng chọn đường trở về trang chính, bấm Về QuangTV để lưu.\nĐiền hai nhãn xác nhận bên dưới. Nhãn phải xuất hiện riêng trên trang đã đăng nhập, không xuất hiện trên trang đăng nhập.");body.addView(instructions);
-        home=new EditText(this);home.setHint("Nhãn xác nhận đăng nhập thành công (đúng chữ trên Vietmap)");body.addView(home);
-        finish=new EditText(this);finish.setHint("Nhãn màn hình sau khi hoàn tất cài đặt");body.addView(finish);
-        try{org.json.JSONObject p=new org.json.JSONObject(QuangDriveAccessibilityService.prefs(this).getString("profile","{}"));home.setText(p.optString("home"));finish.setText(p.optString("finish"));}catch(org.json.JSONException ignored){}
+        summary=new TextView(this);body.addView(summary);
+        TextView instructions=new TextView(this);instructions.setText("Học một lần khi xe đỗ: mở sẵn trang đăng nhập Vietmap, chọn Học đăng nhập, rồi dùng Chọn bước trên bảng nổi để chọn nút đăng nhập đã lưu. Khi đã vào trang chính, bấm Hoàn tất và lưu ngay trên bảng nổi. Không cần nhập nhãn màn hình.\nHọc cảnh báo tương tự: bắt đầu từ trang chính, chọn đúng các cài đặt mong muốn rồi trở về trang chính và bấm Hoàn tất và lưu. Cuối cùng bấm Chạy mode ngay để kiểm tra; lưu được bước chưa đồng nghĩa đã chạy thành công.");body.addView(instructions);
         button(body,"2. Học thao tác đăng nhập",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.startRecording("login");});
         button(body,"3. Học bộ cài đặt cảnh báo",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.startRecording("settings");});
-        button(body,"Lưu lần học vừa thực hiện",()->{
-            if(home.getText().toString().trim().isEmpty()||finish.getText().toString().trim().isEmpty()){Toast.makeText(this,"Điền hai nhãn xác nhận trước khi lưu",Toast.LENGTH_LONG).show();return;}
-            QuangDriveAccessibilityService s=service();if(s!=null)s.stopRecording(home.getText().toString(),finish.getText().toString());});
         button(body,"Hủy lần học",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.discardRecording();});
         button(body,"Thử khôi phục bộ cài đặt (khi xe đỗ)",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.testSettings();});
         button(body,"Chạy mode ngay",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.request(true);});
+        button(body,"Sao chép chẩn đoán",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Vietmap",QuangDriveAccessibilityService.diagnostic(this)));Toast.makeText(this,"Đã sao chép trạng thái, không chứa mật khẩu hoặc OTP",Toast.LENGTH_LONG).show();});
         button(body,"Dừng mode",()->{QuangDriveAccessibilityService.prefs(this).edit().putBoolean("enabled",false).apply();enabled.setChecked(false);if(QuangDriveAccessibilityService.instance!=null)QuangDriveAccessibilityService.instance.enabledChanged(false);});
         TextView limits=new TextView(this);limits.setText("Khi điện thoại khóa, app chờ mở khóa; không tự vượt màn hình khóa. Mất phiên chỉ phát hiện khi Vietmap hiển thị giao diện hoặc phát thông báo nhận diện được. Chưa đảm bảo phát hiện đăng xuất âm thầm khi Vietmap bị ẩn. Âm thanh/GPS nền phải thử trên Samsung thật. Tối đa 3 lần đăng nhập/15 phút, cách nhau 2 phút; chỉ bật tự đăng nhập trên máy dùng lái xe.");body.addView(limits);
         ScrollView scroll=new ScrollView(this);scroll.addView(body);

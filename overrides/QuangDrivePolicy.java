@@ -15,8 +15,9 @@ public final class QuangDrivePolicy {
         if (attempts >= 3 || (lastAttempt >= 0 && now-lastAttempt < 120000)) return false;
         attempts++; lastAttempt=now; return true;
     }
+    public static String normalize(String value){return value.replace('\u00a0',' ').replaceAll("\\s+"," ").trim().toLowerCase(java.util.Locale.ROOT);}
     public static boolean matches(String id, String label, String actualId, String actualLabel) {
         if (id.isEmpty() && label.isEmpty()) return false;
-        return (id.isEmpty() || id.equals(actualId)) && (label.isEmpty() || label.equals(actualLabel));
+        return (id.isEmpty() || id.equals(actualId)) && (label.isEmpty() || normalize(label).equals(normalize(actualLabel)));
     }
 }
