@@ -24,7 +24,7 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
     private boolean awaitingStart;
     private long initialDeadline;
     private String lookupReason="Chưa đọc nút";
-    private long deadline, lastNotice = -120000;
+    private long deadline, lastNotice = -120000, lastTreeWrite;
     private AsyncQueryHandler connection;
     private android.view.View awakeView, teachingView;
     private final BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){queryConnection();}};
@@ -59,7 +59,7 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
     private final Runnable tick=new Runnable(){public void run(){
         if(!prefs(QuangDriveAccessibilityService.this).getBoolean("enabled",false)&&!recording&&(busy||awaitingStart||pending||manual)){pending=false;manual=false;cancel();}
         else if(pending&&!locked()){pending=false;openVietmap();}
-        updateAwake();
+        updateAwake();rememberVisibleTree();
         if(awaitingStart&&!locked()&&SystemClock.elapsedRealtime()>initialDeadline)fail("Không nhận diện được nút đăng nhập đã học. "+lookupReason+". Lần học chưa được xác nhận hoạt động.");
         if(busy)advance();else if((car||manual)&&!recording)inspectLogin();
         handler.postDelayed(this,1500);
@@ -88,11 +88,12 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
     private void openVietmap(){
         Intent launch=getPackageManager().getLaunchIntentForPackage(VML);
         if(launch==null){status(this,"Chưa cài Vietmap Live.");return;}
-        try{startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));if(!recording){awaitingStart=true;initialDeadline=SystemClock.elapsedRealtime()+20000;lookupReason="Chưa thấy giao diện Vietmap";status(this,"Đã mở Vietmap; đang kiểm tra nút đăng nhập đã học.");}}
-        catch(RuntimeException e){status(this,"Android chưa cho mở Vietmap. Kiểm tra quyền chạy nền khi xe đỗ.");}
+        try{startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));if(!recording&&!busy){awaitingStart=true;initialDeadline=SystemClock.elapsedRealtime()+20000;lookupReason="Chưa thấy giao diện Vietmap";status(this,"Đã yêu cầu mở Vietmap; đang chờ giao diện để kiểm tra đăng nhập.");}else if(busy){awaitingStart=false;status(this,"Đã yêu cầu mở Vietmap; đang khôi phục cài đặt cảnh báo đã học.");}}
+        catch(RuntimeException e){if(busy)fail("Android chưa cho mở Vietmap; chưa chạy được bộ cài đặt.");else status(this,"Android chưa cho mở Vietmap. Kiểm tra quyền chạy nền khi xe đỗ.");}
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
         if(!VML.contentEquals(event.getPackageName()==null?"":event.getPackageName()))return;
+        rememberVisibleTree();
         if(recording)return;
         if(!prefs(this).getBoolean("enabled",false)||recording||!(car||manual))return;
         if(event.getEventType()==AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED){
@@ -114,6 +115,12 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
             if(candidate>score){best=n;score=candidate;}
         }
         return best;
+    }
+    private void rememberVisibleTree(){
+        if(SystemClock.elapsedRealtime()-lastTreeWrite<1000)return;
+        AccessibilityNodeInfo tree=root();if(tree==null)return;
+        int count=nodes(tree).size();lastTreeWrite=SystemClock.elapsedRealtime();
+        prefs(this).edit().putInt("last_tree_count",count).putLong("last_tree_at",System.currentTimeMillis()).apply();
     }
     private List<AccessibilityNodeInfo> nodes(AccessibilityNodeInfo root){
         ArrayList<AccessibilityNodeInfo> out=new ArrayList<>();
@@ -204,14 +211,14 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
             awaitingStart=false;confirmed=false;begin("login",login);
         }else if(!confirmed&&checkpoint(p,"login")){awaitingStart=false;status(this,"Đã nhận diện trang Vietmap đã học. Không cần bấm đăng nhập lại.");}
     }
-    private void begin(String kind,JSONArray recipe){phase=kind;steps=recipe;index=0;scrolls=0;busy=true;clicked=false;deadline=SystemClock.elapsedRealtime()+20000;status(this,"Đang "+("login".equals(kind)?"đăng nhập lại":"khôi phục cài đặt")+" Vietmap.");}
+    private void begin(String kind,JSONArray recipe){awaitingStart=false;phase=kind;steps=recipe;index=0;scrolls=0;busy=true;clicked=false;deadline=SystemClock.elapsedRealtime()+20000;status(this,"Đang "+("login".equals(kind)?"đăng nhập lại":"khôi phục cài đặt")+" Vietmap.");}
     private void cancel(){generation++;awaitingStart=false;busy=false;clicked=false;confirmed=false;}
     private void fail(String reason){cancel();manual=false;status(this,reason);notifyStatus(reason);}
     private void advance(){
         if(!busy)return;
         if(locked()){fail("Chưa hoàn tất: điện thoại đã khóa. Không tự mở khóa.");return;}
         JSONObject p=profile();if(p==null){fail("Phiên bản Vietmap thay đổi; cần học lại thao tác khi xe đỗ.");return;}
-        if(SystemClock.elapsedRealtime()>deadline){fail("Chưa xác minh được thao tác Vietmap; đã dừng tự bấm.");return;}
+        if(SystemClock.elapsedRealtime()>deadline){fail("Chưa hoàn tất "+("settings".equals(phase)?"cài đặt cảnh báo":"đăng nhập")+" · bước "+Math.min(index+1,steps.length())+"/"+steps.length()+". "+lookupReason+"; đã dừng tự bấm.");return;}
         if(index>=steps.length()){
             if(!checkpoint(p,phase))return;
             if("login".equals(phase)){
@@ -360,8 +367,11 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
     void testSettings(){if(!prefs(this).getBoolean("enabled",false)){status(this,"Bật mode trước khi thử cài đặt.");return;}JSONObject p=profile();if(p!=null&&p.optJSONArray("settings")!=null){manual=true;begin("settings",p.optJSONArray("settings"));openVietmap();}}
     static String diagnostic(Context c){
         QuangDriveAccessibilityService s=instance;
+        long observed=prefs(c).getLong("last_tree_at",0);
+        String last=observed==0?"Chưa ghi nhận cây giao diện Vietmap":"Lần thấy VML gần nhất: "+android.text.format.DateFormat.format("dd/MM HH:mm:ss",observed)+" · "+prefs(c).getInt("last_tree_count",0)+" nút";
         return "Lên xe · Vietmap\n"+profileSummary(c)+"\n"+prefs(c).getString("status","")+"\nTrợ năng: "+(s!=null)+
-            (s==null?"":"\nAA: "+s.car+"; khóa: "+s.locked()+"; cây giao diện Vietmap: "+s.nodes(s.root()).size()+" nút\nNhận diện: "+s.lookupReason);
+            "\nTự chạy: "+prefs(c).getBoolean("enabled",false)+"\n"+last+
+            (s==null?"":"\nAA hiện tại: "+s.car+"; khóa: "+s.locked()+"; cây VML hiện tại: "+s.nodes(s.root()).size()+" nút (có thể bằng 0 khi đang ở QuangTV)\nTác vụ: "+(s.busy?s.phase+" · bước "+Math.min(s.index+1,s.steps.length())+"/"+s.steps.length():s.awaitingStart?"chờ giao diện đăng nhập":"không chạy")+"\nNhận diện: "+s.lookupReason);
     }
     private void notifyStatus(String message){
         NotificationManager manager=getSystemService(NotificationManager.class);
