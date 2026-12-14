@@ -30,6 +30,10 @@ public final class QuangAutoDiagnosticsActivity extends Activity {
         report.setText(text);
         report.setTextIsSelectable(true);
         report.setPadding(20, 20, 20, 20);
+        Button microphone = new Button(this);
+        microphone.setText("Cấp quyền micro để tìm bài trên Android Auto");
+        microphone.setOnClickListener(v -> startActivity(new Intent(this, QuangVoicePermissionActivity.class)));
+        layout.addView(microphone);
         Button share = new Button(this);
         share.setText("Chia sẻ lỗi");
         share.setOnClickListener(v -> startActivity(Intent.createChooser(

@@ -11,10 +11,7 @@ final class QuangCarVoice implements AutoCloseable {
  void start(){if(closed)return;cancel();final int request=++generation;
   if(Build.VERSION.SDK_INT<33){listener.error("Nhận giọng nói từ micro xe cần Android 13 trở lên.");return;}
   if(!SpeechRecognizer.isRecognitionAvailable(activity)){listener.error("Điện thoại chưa có dịch vụ nhận giọng nói. Kiểm tra Dịch vụ giọng nói Google.");return;}
-  if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){listener.status("Cho phép micro trên điện thoại để dùng tìm bằng giọng nói.");
-   ResultReceiver reply=new ResultReceiver(main){protected void onReceiveResult(int code,Bundle data){if(closed||request!=generation)return;if(code==1)begin();else listener.error("Chưa được cấp quyền micro cho QuangTV. Có thể cấp trong Cài đặt ứng dụng trên điện thoại.");}};
-   try{activity.getApplicationContext().startActivity(new Intent(activity,QuangVoicePermissionActivity.class).putExtra("reply",reply).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle());}catch(RuntimeException e){listener.error("Mở QuangTV trên điện thoại và cấp quyền micro trước.");}return;
-  }begin();
+  if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){listener.error("Cấp quyền micro một lần trên điện thoại: QuangTV → Chẩn đoán Android Auto → Cấp quyền micro. Sau đó chạm micro trên xe để thử lại.");return;}begin();
  }
  private void begin(){final int request=generation;try{
   CarAudioManager manager=(CarAudioManager)activity.a("audio");if(manager==null)throw new IOException("car audio unavailable");
