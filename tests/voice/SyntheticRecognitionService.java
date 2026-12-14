@@ -7,8 +7,10 @@ public final class SyntheticRecognitionService extends RecognitionService {
   try{
    if(!intent.hasExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE)||intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT,0)!=1)throw new IllegalArgumentException("Missing car PCM source");
    android.util.Log.i("QuangVoiceFixture","external PCM descriptor received; rate="+intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE,0));
+   // A synthetic external source never opens a device microphone.
+   createContext(new ContextParams.Builder().setNextAttributionSource(callback.getCallingAttributionSource()).build());
    callback.readyForSpeech(Bundle.EMPTY);
-   main.postDelayed(()->{try{Bundle result=new Bundle();result.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION,new ArrayList<>(Arrays.asList("Tìm bài Nắng Ấm Xa Dần")));callback.results(result);}catch(Exception e){throw new RuntimeException(e);}},1200);
+   main.postDelayed(()->{try{Bundle result=new Bundle();result.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION,new ArrayList<>(Arrays.asList("Phát bài Nắng Ấm Xa Dần")));callback.results(result);}catch(Exception e){throw new RuntimeException(e);}},1200);
   }catch(Exception e){try{callback.error(SpeechRecognizer.ERROR_CLIENT);}catch(Exception ignored){}}
  }
  protected void onStopListening(Callback callback){}
