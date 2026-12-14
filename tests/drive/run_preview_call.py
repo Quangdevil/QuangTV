@@ -1,6 +1,6 @@
 from pathlib import Path
-import subprocess as S,time,re,xml.etree.ElementTree as E,json
-adb='../.tools/sdk/platform-tools/adb';pkg='com.quangduren.quangtv.autopreview2';out=Path('.local-tests/vml78')
+import subprocess as S,time,re,xml.etree.ElementTree as E,json,os
+adb='../.tools/sdk/platform-tools/adb';pkg='com.quangduren.quangtv.autopreview2';out=Path(os.environ.get('QUANGTV_QA_OUTPUT','.local-tests/vml78'));out.mkdir(parents=True,exist_ok=True)
 def sh(*args):return S.check_output([adb,'shell',*args],text=True)
 def find(label,scroll=False):
  for retry in range(9):
@@ -27,12 +27,13 @@ sh('settings','put','secure','enabled_accessibility_services',pkg+'/app.tvviewer
 sh('input','-d','0','tap',*point)
 try:
  S.check_output([adb,'emu','gsm','call','5551234']);time.sleep(2.5)
+ sh('am','start','-a','android.intent.action.DIAL');time.sleep(.5)
  before=sh('dumpsys','audio');assert re.search(r'mAudioModeOwner:.*mMode=1[,\]]',before),before[-2000:]
  frozen=sh('run-as','vn.vietmap.live','cat','shared_prefs/Fixture.xml');time.sleep(3)
  assert frozen==sh('run-as','vn.vietmap.live','cat','shared_prefs/Fixture.xml'),'Fixture changed during call'
  out.joinpath('call-audio.txt').write_text(before)
 finally:S.check_output([adb,'emu','gsm','cancel','5551234'])
-sh('am','start','-n','vn.vietmap.live/.Fixture')
+# Do not return to the fixture manually; verify automatic return after the interruption.
 end=time.monotonic()+25
 while time.monotonic()<end:
  logs=sh('logcat','-d','-s','QuangDrive:I','*:S')
@@ -41,7 +42,7 @@ while time.monotonic()<end:
  time.sleep(.6)
 else:raise AssertionError(logs)
 actual=sh('run-as','vn.vietmap.live','cat','shared_prefs/Fixture.xml');assert all(f'name="{k}" value="{v}"' in actual for k,v in [('camera','true'),('music','true'),('speed','3')]),actual
-out.joinpath('full-apk-call.log').write_text(logs);out.joinpath('full-apk-call.json').write_text(json.dumps({'actualPreviewApk':True,'syntheticVietmap':True,'emulatedIncomingCall':True,'paused':True,'noSettingsChangesDuringCall':True,'resumedAfterReturningToVietmap':True,'camera':True,'music':True,'speed':3,'realSamsungTested':False},indent=2))
+out.joinpath('full-apk-call.log').write_text(logs);out.joinpath('full-apk-call.json').write_text(json.dumps({'actualPreviewApk':True,'syntheticVietmap':True,'emulatedIncomingCall':True,'paused':True,'noSettingsChangesDuringCall':True,'automaticReturnAfterCall':True,'camera':True,'music':True,'speed':3,'realSamsungTested':False},indent=2))
 time.sleep(7);sh('input','-d','0','keyevent','KEYCODE_BACK');time.sleep(1)
 out.joinpath('completed-phone.png').write_bytes(S.check_output([adb,'exec-out','screencap','-p']))
 print('PASS exact Preview APK: settings-only replay paused during emulator GSM call, no fixture settings changed during call, returned to VML and completed all settings')

@@ -37,12 +37,13 @@ report=probe()['diagnostic'];assert 'Lần thấy VML gần nhất:' in report a
 seed(settings);probe('settings')
 try:
  S.check_output([adb,'emu','gsm','call','5551234']);time.sleep(2.5)
+ sh('am','start','-a','android.intent.action.DIAL');time.sleep(.5)
  paused=probe();assert paused['busy'] and paused['pausedAt']>=0 and paused['audioMode']!=0,paused
  held=sh('run-as','vn.vietmap.live','cat','shared_prefs/Fixture.xml');time.sleep(3)
  still=probe();assert still['index']==paused['index'] and still['busy'] and still['pausedAt']>=0,still
  assert sh('run-as','vn.vietmap.live','cat','shared_prefs/Fixture.xml')==held,'Fixture changed during call'
 finally:S.check_output([adb,'emu','gsm','cancel','5551234'])
-sh('am','start','-n','vn.vietmap.live/.Fixture')
+# No manual return: the service must bring the interrupted fixture back once the call ends.
 end=time.monotonic()+30
 while time.monotonic()<end:
  resumed=probe()
