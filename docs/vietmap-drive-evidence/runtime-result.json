@@ -1,0 +1,8 @@
+{
+  "fixtureOnly": true,
+  "login": true,
+  "camera": true,
+  "keepMusicSetting": true,
+  "speedThreshold": 3,
+  "realVietmapTested": false
+}

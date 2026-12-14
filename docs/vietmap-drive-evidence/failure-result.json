@@ -1,0 +1,6 @@
+{
+  "fixtureOnly": true,
+  "missingControlTimedOut": true,
+  "noFalseSuccess": true,
+  "noUnrelatedSettingsChanged": true
+}
