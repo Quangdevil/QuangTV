@@ -11,6 +11,14 @@ public final class QuangAutoDiagnosticsActivity extends Activity {
         super.onCreate(saved);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
+        // Target 35 enforces edge-to-edge: keep setup actions below the status bar/cutout.
+        layout.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            } else view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
         TextView report = new TextView(this);
         String trail = getSharedPreferences("quangtv_auto_diagnostics", 0).getString("trail", "Chưa ghi nhận phần Mây · Video khởi chạy. Mở mục Âm thanh không tạo dấu vết này.");
         String installSource;
@@ -31,7 +39,8 @@ public final class QuangAutoDiagnosticsActivity extends Activity {
         report.setTextIsSelectable(true);
         report.setPadding(20, 20, 20, 20);
         Button microphone = new Button(this);
-        microphone.setText("Cấp quyền micro để tìm bài trên Android Auto");
+        microphone.setAllCaps(false);
+        microphone.setText("Cấp quyền micro Android Auto");
         microphone.setOnClickListener(v -> startActivity(new Intent(this, QuangVoicePermissionActivity.class)));
         layout.addView(microphone);
         Button share = new Button(this);
