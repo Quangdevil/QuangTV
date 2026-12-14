@@ -73,7 +73,7 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
         }else if(!wanted&&awakeView!=null){try{wm.removeView(awakeView);}catch(RuntimeException ignored){}awakeView=null;}
     }
     private boolean locked(){KeyguardManager k=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);return k!=null&&k.isKeyguardLocked();}
-    void enabledChanged(boolean enabled){if(!enabled){pending=false;manual=false;cancel();status(this,"Đã dừng mode Lên xe.");}else if(car)request(false);}
+    void enabledChanged(boolean enabled){if(!enabled){pending=false;manual=false;recording=false;hideTeaching();draft=new JSONArray();cancel();updateAwake();status(this,"Đã dừng mode Lên xe.");}else if(car)request(false);}
     void request(boolean user){
         if(!prefs(this).getBoolean("enabled",false))return;
         if(busy||recording)return;
@@ -225,13 +225,14 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
         }catch(JSONException e){status(this,"Không lưu được bộ thao tác.");}
         draft=new JSONArray();
     }
-    void discardRecording(){recording=false;hideTeaching();draft=new JSONArray();status(this,"Đã hủy lần học; giữ bộ cài đặt trước.");}
+    void discardRecording(){generation++;recording=false;hideTeaching();draft=new JSONArray();status(this,"Đã hủy lần học; giữ bộ cài đặt trước.");}
     private void hideTeaching(){
         if(teachingView!=null){try{((android.view.WindowManager)getSystemService(WINDOW_SERVICE)).removeView(teachingView);}catch(RuntimeException ignored){}teachingView=null;}
     }
     private void showTeaching(boolean picker){
         hideTeaching();if(!recording)return;
         android.widget.LinearLayout layout=new android.widget.LinearLayout(this);layout.setOrientation(1);layout.setPadding(12,12,12,12);layout.setBackgroundColor(0xffeeeeee);
+        teachButton(layout,"Đóng bảng nổi",this::discardRecording);
         if(picker){
             java.util.HashSet<String> seen=new java.util.HashSet<>();
             for(AccessibilityNodeInfo n:nodes(root())){
@@ -271,8 +272,9 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
         status(this,"Không tìm thấy danh sách có thể cuộn.");
     }
     private void teachStep(JSONObject step){
+        final int token=generation;
         hideTeaching();handler.postDelayed(()->{
-            if(!recording)return;
+            if(!recording||generation!=token)return;
             AccessibilityNodeInfo n=find(step);
             if(n==null){status(this,"Nút thiếu hoặc trùng nhãn; chưa lưu bước này.");showTeaching(false);return;}
             if(draft.length()>=60){discardRecording();status(this,"Quá 60 bước; đã hủy học thao tác.");return;}
@@ -283,7 +285,7 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
             if(target==null||!target.performAction(action)){status(this,"Không thực hiện được bước đã chọn.");showTeaching(false);return;}
             draft.put(step);status(this,"Đã học "+draft.length()+" bước.");
             handler.postDelayed(()->{
-                if(!recording)return;
+                if(!recording||generation!=token)return;
                 if(step.has("checked")){
                     AccessibilityNodeInfo matched=find(step);AccessibilityNodeInfo checked=matched==null?null:checkedNode(matched);
                     if(checked==null||!checked.isCheckable()||checked.isChecked()!=step.optBoolean("checked")){discardRecording();status(this,"Chưa xác nhận được công tắc; đã hủy lần học.");return;}

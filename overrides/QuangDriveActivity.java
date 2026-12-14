@@ -42,7 +42,7 @@ public final class QuangDriveActivity extends Activity {
         button(body,"Hủy lần học",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.discardRecording();});
         button(body,"Thử khôi phục bộ cài đặt (khi xe đỗ)",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.testSettings();});
         button(body,"Chạy mode ngay",()->{QuangDriveAccessibilityService s=service();if(s!=null)s.request(true);});
-        button(body,"Dừng mode",()->{QuangDriveAccessibilityService.prefs(this).edit().putBoolean("enabled",false).apply();enabled.setChecked(false);});
+        button(body,"Dừng mode",()->{QuangDriveAccessibilityService.prefs(this).edit().putBoolean("enabled",false).apply();enabled.setChecked(false);if(QuangDriveAccessibilityService.instance!=null)QuangDriveAccessibilityService.instance.enabledChanged(false);});
         TextView limits=new TextView(this);limits.setText("Khi điện thoại khóa, app chờ mở khóa; không tự vượt màn hình khóa. Mất phiên chỉ phát hiện khi Vietmap hiển thị giao diện hoặc phát thông báo nhận diện được. Chưa đảm bảo phát hiện đăng xuất âm thầm khi Vietmap bị ẩn. Âm thanh/GPS nền phải thử trên Samsung thật. Tối đa 3 lần đăng nhập/15 phút, cách nhau 2 phút; chỉ bật tự đăng nhập trên máy dùng lái xe.");body.addView(limits);
         ScrollView scroll=new ScrollView(this);scroll.addView(body);
         scroll.setOnApplyWindowInsetsListener((v,insets)->{body.setPadding(24,24+insets.getSystemWindowInsetTop(),24,24+insets.getSystemWindowInsetBottom());return insets;});

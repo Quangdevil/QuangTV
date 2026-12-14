@@ -14,6 +14,15 @@ public final class DriveLearningTest extends Instrumentation {
    click("Đăng nhập","vn.vietmap.live",false);Thread.sleep(500);
    getTargetContext().startActivity(new Intent().setClassName("app.quangtv.driveqa","app.tvviewer.player.QuangDriveActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(1000);
    click("3. Học bộ cài đặt cảnh báo","app.quangtv.driveqa",true);Thread.sleep(1200);
+   click("Đóng bảng nổi","app.quangtv.driveqa",false);Thread.sleep(1200);
+   assertClosed();
+   getTargetContext().startActivity(new Intent().setClassName("app.quangtv.driveqa","app.tvviewer.player.QuangDriveActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(500);
+   click("3. Học bộ cài đặt cảnh báo","app.quangtv.driveqa",true);Thread.sleep(900);
+   click("Chọn bước (0)","app.quangtv.driveqa",false);Thread.sleep(300);
+   click("Đóng bảng nổi","app.quangtv.driveqa",false);Thread.sleep(1200);
+   assertClosed();
+   getTargetContext().startActivity(new Intent().setClassName("app.quangtv.driveqa","app.tvviewer.player.QuangDriveActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));Thread.sleep(500);
+   click("3. Học bộ cài đặt cảnh báo","app.quangtv.driveqa",true);Thread.sleep(900);
    String[] labels={"Cài đặt","Camera","Giữ nhạc","Ngưỡng","3 km/h","Trở về"};
    for(int i=0;i<labels.length;i++){
     click("Chọn bước ("+i+")","app.quangtv.driveqa",false);Thread.sleep(300);
@@ -26,6 +35,9 @@ public final class DriveLearningTest extends Instrumentation {
    if(!saved)throw new AssertionError("Six learned steps were not saved");
    result.putString("stream","PASS: floating picker learned navigation, toggle states and threshold selection from synthetic UI\n");finish(Activity.RESULT_OK,result);
   }catch(Throwable e){result.putString("stream","FAIL: "+e+"\n");finish(Activity.RESULT_CANCELED,result);}
+ }
+ private void assertClosed(){
+  for(AccessibilityNodeInfo n:nodes())if(n.isVisibleToUser()&&"app.quangtv.driveqa".contentEquals(n.getPackageName()==null?"":n.getPackageName())&&(String.valueOf(n.getText()).startsWith("Chọn bước (")||"Đóng bảng nổi".contentEquals(n.getText()==null?"":n.getText())))throw new AssertionError("Overlay remained after close");
  }
  private List<AccessibilityNodeInfo> nodes(){
   List<AccessibilityNodeInfo> out=new ArrayList<>();ArrayDeque<AccessibilityNodeInfo> q=new ArrayDeque<>();
