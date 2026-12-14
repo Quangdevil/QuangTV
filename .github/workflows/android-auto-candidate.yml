@@ -167,4 +167,9 @@ jobs:
           cat SHA256SUMS.txt >> notes.txt
           DRAFT=()
           if [[ "$STAGE_DRAFT" = true ]]; then DRAFT=(--draft); fi
-          gh release create "$TAG" "$APK" SHA256SUMS.txt "${DRAFT[@]}" --target "$PREVIEW_SHA" --prerelease --latest=false --title "QuangTV Auto Preview 2 · Build ${PREVIEW_BUILD}" --notes-file notes.txt
+          if gh release view "$TAG" --json isDraft > release.json 2>/dev/null; then
+            test "$(jq -r .isDraft release.json)" = true
+            gh release upload "$TAG" "$APK" SHA256SUMS.txt
+          else
+            gh release create "$TAG" "$APK" SHA256SUMS.txt "${DRAFT[@]}" --target "$PREVIEW_SHA" --prerelease --latest=false --title "QuangTV Auto Preview 2 · Build ${PREVIEW_BUILD}" --notes-file notes.txt
+          fi
