@@ -25,6 +25,10 @@ for name in ('app.tvviewer.player.QuangAutoService', 'app.tvviewer.player.QuangC
     attributes = block.split('\n')
     attributes = '\n'.join(attributes[:next((i for i, line in enumerate(attributes[1:], 1) if 'E: ' in line), len(attributes))])
     assert re.search(r'android:exported.*(?:0xffffffff|true)', attributes), f'{name} must be exported'
+assert 'android.permission.RECORD_AUDIO' in manifest
+assert 'android.media.action.MEDIA_PLAY_FROM_SEARCH' in manifest
+assert 'app.tvviewer.player.QuangVoicePermissionActivity' in manifest
+assert 'app.tvviewer.player.QuangVoicePlayActivity' in manifest
 assert 'android.intent.category.CAR_LAUNCHER' in manifest
 assert 'org.mozilla.gecko.process.GeckoChildProcessServices' in manifest
 assert 'android.media.browse.MediaBrowserService' not in manifest, 'Separate media-browser launcher must not be advertised'

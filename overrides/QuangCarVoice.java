@@ -13,7 +13,7 @@ final class QuangCarVoice implements AutoCloseable {
   if(!SpeechRecognizer.isRecognitionAvailable(activity)){listener.error("Điện thoại chưa có dịch vụ nhận giọng nói. Kiểm tra Dịch vụ giọng nói Google.");return;}
   if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){listener.status("Cho phép micro trên điện thoại để dùng tìm bằng giọng nói.");
    ResultReceiver reply=new ResultReceiver(main){protected void onReceiveResult(int code,Bundle data){if(closed||request!=generation)return;if(code==1)begin();else listener.error("Chưa được cấp quyền micro cho QuangTV. Có thể cấp trong Cài đặt ứng dụng trên điện thoại.");}};
-   try{activity.startActivity(new Intent(activity,QuangVoicePermissionActivity.class).putExtra("reply",reply).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){listener.error("Mở QuangTV trên điện thoại và cấp quyền micro trước.");}return;
+   try{activity.getApplicationContext().startActivity(new Intent(activity,QuangVoicePermissionActivity.class).putExtra("reply",reply).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle());}catch(RuntimeException e){listener.error("Mở QuangTV trên điện thoại và cấp quyền micro trước.");}return;
   }begin();
  }
  private void begin(){final int request=generation;try{
