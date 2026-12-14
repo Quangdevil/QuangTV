@@ -43,6 +43,7 @@ public final class QuangAutoDiagnosticsActivity extends Activity {
         microphone.setText("Cấp quyền micro Android Auto");
         microphone.setOnClickListener(v -> startActivity(new Intent(this, QuangVoicePermissionActivity.class)));
         layout.addView(microphone);
+        Button copy=new Button(this);copy.setText("Sao chép chẩn đoán");copy.setOnClickListener(v->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Android Auto",text));Toast.makeText(this,"Đã sao chép",Toast.LENGTH_SHORT).show();});layout.addView(copy);
         Button share = new Button(this);
         share.setText("Chia sẻ lỗi");
         share.setOnClickListener(v -> startActivity(Intent.createChooser(

@@ -18,6 +18,7 @@ public final class ParkedSensorMonitorTest {
   f=new Fake();m=create(f);m.resume();m.tick(1);m.onEvent(2,new float[]{5},null);check(!m.allowed());m.onEvent(2,new float[]{0},null);check(m.allowed());m.onEvent(2,new float[]{Float.NaN},null);check(!m.allowed());
   f=new Fake();m=create(f);m.resume();m.tick(1);m.onEvent(11,null,new byte[]{1});check(!m.allowed());m.onEvent(11,null,new byte[0]);check(!m.allowed());
   f=new Fake();m=create(f);m.resume();m.tick(1);check(m.allowed());f.failStatus=true;m.tick(1001);check(!m.allowed());f.failStatus=false;m.tick(2001);check(m.allowed());m.stop();check(!m.allowed());m.onEvent(11,null,new byte[]{0});check(!m.allowed());m.resume();check(!m.allowed());m.tick(3001);check(m.allowed());
+  f=new Fake();m=create(f);m.resume();m.tick(1);m.onEvent(11,200,null,new byte[]{1});check(!m.allowed());m.onEvent(11,100,null,new byte[]{0});check(!m.allowed());m.onEvent(11,300,null,new byte[]{2});check(m.allowed());m.onEvent(11,301,null,new byte[]{3});check(!m.allowed());m.onEvent(11,302,null,new byte[]{(byte)128});check(!m.allowed());
   System.out.println("PASS: delayed connection, retry, optional failure isolation, missing status, motion, malformed data, reconnect and lifecycle");
  }
 }

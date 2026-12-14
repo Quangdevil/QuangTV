@@ -25,7 +25,8 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
     private long initialDeadline;
     private String lookupReason="Chưa đọc nút";
     private long deadline, lastNotice = -120000, lastTreeWrite, pausedAt=-1;
-    private boolean sawVietmap;
+    private boolean sawVietmap, pausedForCall, returnedAfterCall;
+    private android.media.browse.MediaBrowser carMedia;private android.media.session.MediaController carController;
     private AsyncQueryHandler connection;
     private android.view.View awakeView, teachingView;
     private final BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){queryConnection();}};
@@ -46,7 +47,8 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
                 boolean connected=false;
                 if(cursor!=null)try(Cursor c=cursor){int column=c.getColumnIndex("CarConnectionState");connected=column>=0&&c.moveToFirst()&&c.getInt(column)==2;}catch(RuntimeException ignored){}
                 boolean start=connected&&!car;car=connected;android.util.Log.d("QuangDrive","car="+car+" manual="+manual);
-                if(start)request(false);
+                if(start){restoreCarMedia();request(false);}
+                if(!connected)stopCarMedia();
                 if(!car&&!manual&&!recording&&(busy||awaitingStart||pending)){pending=false;cancel();status(QuangDriveAccessibilityService.this,"Android Auto đã ngắt; đã dừng tự động hóa.");}
                 updateAwake();
             }
@@ -56,6 +58,17 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
         queryConnection();handler.post(tick);
         status(this,"Trợ năng đã bật. Chưa xác minh Vietmap.");
     }
+    private void restoreCarMedia(){
+        if(!getSharedPreferences("quangtv_car_resume",0).getBoolean("resume_on_connect",false))return;
+        String id=getSharedPreferences("quangtv_car_resume",0).getString("id","");
+        if(id.isEmpty()){status(this,"Chưa có nội dung QuangTV đã lưu để khôi phục phát.");return;}
+        if(carMedia!=null)return;
+        carMedia=new android.media.browse.MediaBrowser(this,new ComponentName(getPackageName(),"app.tvviewer.player.QuangCarMediaService"),new android.media.browse.MediaBrowser.ConnectionCallback(){
+            public void onConnected(){if(!car||carMedia==null)return;carController=new android.media.session.MediaController(QuangDriveAccessibilityService.this,carMedia.getSessionToken());carController.getTransportControls().playFromMediaId(id,null);}
+            public void onConnectionFailed(){stopCarMedia();}
+        },null);carMedia.connect();
+    }
+    private void stopCarMedia(){if(carController!=null){carController.getTransportControls().stop();carController=null;}if(carMedia!=null){carMedia.disconnect();carMedia=null;}}
     private void queryConnection(){try{connection.cancelOperation(1);connection.startQuery(1,null,Uri.parse("content://androidx.car.app.connection"),new String[]{"CarConnectionState"},null,null,null);}catch(RuntimeException e){car=false;}}
     private final Runnable tick=new Runnable(){public void run(){
         if(!prefs(QuangDriveAccessibilityService.this).getBoolean("enabled",false)&&!recording&&(busy||awaitingStart||pending||manual)){pending=false;manual=false;cancel();}
@@ -120,6 +133,9 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
     private int audioMode(){try{return getSystemService(android.media.AudioManager.class).getMode();}catch(RuntimeException e){return -1;}}
     private boolean automationReady(){
         long now=SystemClock.elapsedRealtime();boolean phone=audioMode()!=0,locked=locked();boolean visible=root()!=null;
+        if(pausedAt>=0&&now-pausedAt>=300000){fail("Đã dừng sau 5 phút tạm ngưng. Khi sẵn sàng, mở Vietmap và thử lại.");return false;}
+        if(phone)pausedForCall=true;
+        if(pausedForCall&&!phone&&!locked&&!visible&&!returnedAfterCall&&prefs(this).getBoolean("return_after_call",true)){returnedAfterCall=true;openVietmap();return false;}
         if(!phone&&!locked&&visible){
             sawVietmap=true;
             if(pausedAt>=0){long delay=now-pausedAt;deadline+=delay;initialDeadline+=delay;pausedAt=-1;status(this,"Tiếp tục "+("settings".equals(phase)?"cài đặt cảnh báo":"kiểm tra đăng nhập")+" khi Vietmap ở phía trước.");}
@@ -229,8 +245,8 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
             awaitingStart=false;confirmed=false;begin("login",login);
         }else if(!confirmed&&checkpoint(p,"login")){awaitingStart=false;status(this,"Đã nhận diện trang Vietmap đã học. Không cần bấm đăng nhập lại.");}
     }
-    private void begin(String kind,JSONArray recipe){awaitingStart=false;pausedAt=-1;sawVietmap=false;phase=kind;steps=recipe;index=0;scrolls=0;busy=true;clicked=false;deadline=SystemClock.elapsedRealtime()+20000;status(this,"Đang "+("login".equals(kind)?"đăng nhập lại":"khôi phục cài đặt")+" Vietmap.");}
-    private void cancel(){generation++;awaitingStart=false;busy=false;clicked=false;confirmed=false;pausedAt=-1;sawVietmap=false;}
+    private void begin(String kind,JSONArray recipe){awaitingStart=false;pausedAt=-1;sawVietmap=false;pausedForCall=false;returnedAfterCall=false;phase=kind;steps=recipe;index=0;scrolls=0;busy=true;clicked=false;deadline=SystemClock.elapsedRealtime()+20000;status(this,"Đang "+("login".equals(kind)?"đăng nhập lại":"khôi phục cài đặt")+" Vietmap.");}
+    private void cancel(){generation++;awaitingStart=false;busy=false;clicked=false;confirmed=false;pausedAt=-1;sawVietmap=false;pausedForCall=false;returnedAfterCall=false;}
     private void fail(String reason){cancel();manual=false;status(this,reason);notifyStatus(reason);}
     private void advance(){
         if(!busy)return;
@@ -399,5 +415,5 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
         try{manager.notify(2708,n);}catch(SecurityException ignored){}
     }
     @Override public void onInterrupt(){hideTeaching();recording=false;cancel();status(this,"Trợ năng bị ngắt; chưa xác minh Vietmap.");}
-    @Override public void onDestroy(){hideTeaching();handler.removeCallbacksAndMessages(null);if(connection!=null)connection.cancelOperation(1);try{unregisterReceiver(receiver);}catch(IllegalArgumentException ignored){}if(instance==this)instance=null;car=false;updateAwake();super.onDestroy();}
+    @Override public void onDestroy(){stopCarMedia();hideTeaching();handler.removeCallbacksAndMessages(null);if(connection!=null)connection.cancelOperation(1);try{unregisterReceiver(receiver);}catch(IllegalArgumentException ignored){}if(instance==this)instance=null;car=false;updateAwake();super.onDestroy();}
 }

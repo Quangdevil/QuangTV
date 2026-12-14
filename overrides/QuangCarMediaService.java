@@ -82,7 +82,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         if(!id.matches("[A-Za-z0-9_-]{11}")||!Double.isFinite(seconds)||seconds<0||tubeStopped||(!webMode&&!active))return;
         tubeBrowser=browser;tubeId=id;tubeTitle=label;tubePosition=seconds;tubePlaying=active;tubeTyped=true;
         QuangAutoAudioBridge.progress(context,id,label,(long)(seconds*1000));
-        if(active)QuangAutoAudioBridge.prepare(context,id);
+        if(active){QuangAutoAudioBridge.prepare(context,id);context.getSharedPreferences("quangtv_car_resume",0).edit().putString("id","tube:"+id).apply();}
         if(tubeHandoff)return;
         retained=browser;webMode=true;playing=active;title=label;artist="QuangTube";position=(long)(seconds*1000);webPositionTime=SystemClock.elapsedRealtime();
         if(active){try{context.getApplicationContext().startForegroundService(new Intent(context,QuangCarMediaService.class));}catch(RuntimeException error){QuangAutoDiagnostics.record(context,"tube.foreground.denied",error);}}

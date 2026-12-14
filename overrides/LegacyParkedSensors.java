@@ -21,11 +21,11 @@ public final class LegacyParkedSensors {
   };
   monitor=new ParkedSensorMonitor(new ParkedSensorMonitor.Backend(){
    public void connect()throws Exception{if(manager==null){manager=(CarSensorManager)activity.a("sensor");if(manager==null)throw new IllegalStateException("sensor manager missing");final int epoch=++generation;
-     events=(type,time,floats,bytes)->{float[] f=floats==null?null:floats.clone();byte[] b=bytes==null?null:bytes.clone();Runnable delivery=()->{if(epoch==generation)monitor.onEvent(type,f,b);};if(Looper.myLooper()==Looper.getMainLooper())delivery.run();else main.post(delivery);};
+     events=(type,time,floats,bytes)->{float[] f=floats==null?null:floats.clone();byte[] b=bytes==null?null:bytes.clone();Runnable delivery=()->{if(epoch==generation)monitor.onEvent(type,time,f,b);};if(Looper.myLooper()==Looper.getMainLooper())delivery.run();else main.post(delivery);};
     }}
    public boolean supported(int type)throws Exception{return manager.isSensorSupported(type);}
    public boolean register(int type)throws Exception{return manager.registerListener(events,type,3);}
-   public ParkedSensorMonitor.Sample latest(int type)throws Exception{CarSensorManager.RawEventData e=manager.getLatestSensorEvent(type);return e==null?null:new ParkedSensorMonitor.Sample(e.sensorType,e.floatValues,e.byteValues);}
+   public ParkedSensorMonitor.Sample latest(int type)throws Exception{CarSensorManager.RawEventData e=manager.getLatestSensorEvent(type);return e==null?null:new ParkedSensorMonitor.Sample(e.sensorType,e.timeStamp,e.floatValues,e.byteValues);}
    public void reset(){CarSensorManager old=manager;manager=null;++generation;if(old!=null)try{old.unregisterListener(events);}catch(Exception ignored){}}
   },deduplicated);
  }
