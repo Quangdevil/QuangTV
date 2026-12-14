@@ -19,7 +19,7 @@ def patch(app=APP):
     shutil.copyfile(sdk, app / 'libs/aauto.aar')
     source = app / 'src/main/java/app/tvviewer/player'
     source.mkdir(parents=True, exist_ok=True)
-    for name in ('QuangDrivePolicy.java', 'QuangDriveAccessibilityService.java', 'QuangDriveActivity.java', 'QuangAutoActivity.java', 'QuangCarArtwork.java', 'QuangAutoService.java', 'QuangCarMediaService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangAutoAudioBridge.kt', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
+    for name in ('QuangDrivePolicy.java', 'QuangDriveAccessibilityService.java', 'QuangDriveActivity.java', 'QuangAutoActivity.java', 'QuangCarVoice.java', 'QuangVoiceQuery.java', 'QuangVoicePermissionActivity.java', 'QuangVoicePlayActivity.java', 'QuangCarArtwork.java', 'QuangAutoService.java', 'QuangCarMediaService.java', 'QuangAutoDiagnostics.java', 'QuangAutoDiagnosticsActivity.java', 'QuangAutoAudioBridge.kt', 'QuangGeckoBrowser.java', 'QuangGeckoActivity.java'):
         shutil.copyfile(ROOT / 'overrides' / name, source / name)
 
     car_source = app / 'src/main/java/app/quangtv/car'
@@ -68,6 +68,15 @@ def patch(app=APP):
     # Keep explicit in-app binding and the active MediaSession, but do not
     # advertise a second media-browser launcher alongside Mây · Video.
     text = re.sub(r'(<service\b[^>]*android:name="app\.tvviewer\.player\.QuangCarMediaService"[^>]*>)(.*?)(</service>)', lambda m: m.group(1) + re.sub(r'<intent-filter>.*?</intent-filter>', '', m.group(2), flags=re.S) + m.group(3), text, flags=re.S)
+    manifest.write_text(text)
+
+    # Explicit speech capture permission/visibility; no new launcher entry.
+    if 'android.permission.RECORD_AUDIO' not in text:
+        text=text.replace('<application','<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n<application',1)
+    if 'android.speech.RecognitionService' not in text:
+        text=text.replace('<application','<queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>\n<application',1)
+    if 'app.tvviewer.player.QuangVoicePermissionActivity' not in text:
+        text=text.replace('</application>', '<activity android:name="app.tvviewer.player.QuangVoicePermissionActivity" android:exported="false" android:theme="@android:style/Theme.Material.Dialog.Alert"/><activity android:name="app.tvviewer.player.QuangVoicePlayActivity" android:exported="true" android:label="QuangTV" android:theme="@android:style/Theme.NoDisplay"><intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity></application>')
     manifest.write_text(text)
 
     # Opt-in phone automation; the service can inspect only Vietmap Live.
@@ -244,7 +253,7 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
   @override
   Future<void> skipToPrevious() async {final rows=queue.value;final index=rows.indexWhere((r)=>r.id==mediaItem.value?.id);if(rows.length>1)await playFromMediaId(rows[(index-1+rows.length)%rows.length].id);}
   @override
-  Future<List<MediaItem>> search(String query,[Map<String,dynamic>? extras]) => quangAutoSearch(query);
+  Future<List<MediaItem>> search(String query,[Map<String,dynamic>? extras]) => quangAutoSearch(query,source:extras?['quangtv.source'] as String?);
   @override
   Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {final rows=await search(query);if(rows.isNotEmpty)await playFromMediaId(rows.first.id);}
   @override

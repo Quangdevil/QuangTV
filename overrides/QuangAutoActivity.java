@@ -26,6 +26,11 @@ public final class QuangAutoActivity extends CarActivity {
  private int suggestRequest;
  private Runnable suggestTask;
  private String activeTask="QuangTV";
+ private QuangCarVoice voice;
+ private LinearLayout voicePanel;
+ private TextView voiceStatus;
+ private Runnable resumeVoice;
+ private String voiceSource="";
  private final java.util.Map<String,java.util.List<android.media.browse.MediaBrowser.MediaItem>> libraryCache=new java.util.HashMap<>();
  private LinearLayout audioPanel;
  private QuangGeckoBrowser.Listener browserListener;
@@ -48,10 +53,13 @@ public final class QuangAutoActivity extends CarActivity {
   HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.addView(rail);root.addView(scroll,new LinearLayout.LayoutParams(-1,dp(56)));
   Button search=new Button(this);search.setText("⌕ Tìm");search.setAllCaps(false);search.setTextColor(0xff8ae4d1);search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));styleButton(search);search.setOnClickListener(v->startSearch());rail.addView(search,new LinearLayout.LayoutParams(dp(92),dp(52)));
   Button expand=new Button(this);expand.setText("⛶");expand.setContentDescription("Toàn màn ứng dụng");expand.setAllCaps(false);expand.setTextSize(13);expand.setTextColor(0xff8ae4d1);expand.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14232d));styleButton(expand);expand.setOnClickListener(v->{if(allowed()&&browser!=null)browser.enterFullscreen();});rail.addView(expand,new LinearLayout.LayoutParams(dp(56),dp(52)));
-  browserListener=new QuangGeckoBrowser.Listener(){public void fullscreen(boolean full){if(rail.getParent() instanceof View)((View)rail.getParent()).setVisibility(full?View.GONE:View.VISIBLE);}public void searchRequested(){startSearch();}};
+  browserListener=new QuangGeckoBrowser.Listener(){public void fullscreen(boolean full){if(rail.getParent() instanceof View)((View)rail.getParent()).setVisibility(full?View.GONE:View.VISIBLE);}public void searchRequested(){startSearch();}public void voiceSearchRequested(){startVoice("aa:tube");}};
   content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
   createAudioPanel();
   content.addView(audioPanel,new FrameLayout.LayoutParams(-1,-1));
+  voice=new QuangCarVoice(this,new QuangCarVoice.Listener(){public void status(String text){voiceStatus.setText(text);}public void result(String text){voiceResult(text);}public void error(String text){voiceStatus.setText(text);resumeVoice();}});
+  voicePanel=new LinearLayout(this);voicePanel.setOrientation(LinearLayout.VERTICAL);voicePanel.setGravity(Gravity.CENTER);voicePanel.setPadding(dp(28),dp(28),dp(28),dp(28));voicePanel.setBackground(background(0xff101b24,20));voiceStatus=label("Đang mở micro…",22,Color.WHITE);voiceStatus.setMaxLines(4);voiceStatus.setGravity(Gravity.CENTER);voicePanel.addView(voiceStatus,new LinearLayout.LayoutParams(-1,dp(140)));voicePanel.addView(action("Hủy / Đóng","Hủy tìm giọng nói",()->cancelVoice()),new LinearLayout.LayoutParams(dp(200),dp(56)));FrameLayout.LayoutParams vp=new FrameLayout.LayoutParams(-1,-1);content.addView(voicePanel,vp);voicePanel.setVisibility(View.GONE);
+  Button mic=action("🎙","Tìm bằng giọng nói",()->startVoice(voiceScope()));rail.addView(mic,rail.getChildCount()-1,new LinearLayout.LayoutParams(dp(52),dp(52)));
   setContentView(root);
   getCarUiController().getSearchController().setSearchCallback(new SearchCallback(){
    public void onSearchItemSelected(SearchItem item){String query=item.getExtras()==null?String.valueOf(item.getTitle()):item.getExtras().getString("query",String.valueOf(item.getTitle()));submitSearch(query);}
@@ -74,6 +82,7 @@ public final class QuangAutoActivity extends CarActivity {
   heading.addView(action("‹","Quay lại danh mục",()->libraryBack()),new LinearLayout.LayoutParams(dp(48),dp(48)));
   libraryTitle=label("Khám phá",22,Color.WHITE);libraryTitle.setTypeface(null,android.graphics.Typeface.BOLD);libraryTitle.setPadding(dp(12),0,0,0);heading.addView(libraryTitle,new LinearLayout.LayoutParams(0,dp(48),1));
   heading.addView(action("Đã nghe","Lịch sử nghe",()->showAudioLibrary("aa:history")),new LinearLayout.LayoutParams(dp(100),dp(48)));
+  heading.addView(action("🎙","Tìm bằng giọng nói",()->startVoice(voiceScope())),new LinearLayout.LayoutParams(dp(52),dp(48)));
   heading.addView(action("⌕","Tìm bài hát",()->startSearch()),new LinearLayout.LayoutParams(dp(52),dp(48)));audioPanel.addView(heading);
   blocked=label("Đang tải…",13,0xffa9adb7);blocked.setPadding(dp(12),dp(2),dp(12),dp(4));audioPanel.addView(blocked,new LinearLayout.LayoutParams(-1,dp(28)));
   loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setIndeterminate(true);audioPanel.addView(loading,new LinearLayout.LayoutParams(-1,dp(3)));
@@ -90,6 +99,15 @@ public final class QuangAutoActivity extends CarActivity {
  private void libraryBack(){if(libraryParent.startsWith("aa:podcast:"))showAudioLibrary("aa:podcast");else if("aa:history".equals(libraryParent))showAudioLibrary("aa:tube");else if(!"root".equals(libraryParent))showAudioLibrary(null);else if(allowed()){libraryOpen=false;updateGate();}}
  private String groupTitle(){return "aa:tube".equals(libraryParent)?"QuangTube":"aa:history".equals(libraryParent)?"Đã nghe":"aa:tv".equals(libraryParent)?"Truyền hình":"aa:radio".equals(libraryParent)?"Radio":libraryParent.startsWith("aa:podcast")?"Podcast":"search".equals(libraryParent)?"Kết quả tìm kiếm":"Khám phá";}
  private void startSearch(){try{searching=true;getCarUiController().getStatusBarController().showAppHeader();getCarUiController().getSearchController().showSearchBox();getCarUiController().getSearchController().setSearchHint("Tìm bài, nghệ sĩ, kênh…");getCarUiController().getSearchController().startSearch("");}catch(RuntimeException error){blocked.setText("Dùng micro hoặc tìm kiếm của Android Auto.");}}
+ private String voiceScope(){if(libraryOpen){if(libraryParent.equals("aa:history"))return "aa:tube";if(libraryParent.startsWith("aa:podcast"))return "aa:podcast";if(java.util.Arrays.asList("aa:tv","aa:tube","aa:radio").contains(libraryParent))return libraryParent;}return "QuangTube".equals(activeTask)?"aa:tube":"Radio".equals(activeTask)?"aa:radio":"Podcast".equals(activeTask)?"aa:podcast":"QuangTV".equals(activeTask)?"aa:tv":"";}
+ private void startVoice(String source){if(source.isEmpty()){voicePanel.setVisibility(View.VISIBLE);voicePanel.bringToFront();voiceStatus.setText("Micro hỗ trợ QuangTube, TV, Radio và Podcast; không gửi tìm kiếm riêng tư.");return;}if(voicePanel.getVisibility()==View.VISIBLE){cancelVoice();return;}searching=false;suggestRequest++;getCarUiController().getSearchController().stopSearch();getCarUiController().getSearchController().hideSearchBox();getCarUiController().getStatusBarController().hideAppHeader();voiceSource=source;voicePanel.setVisibility(View.VISIBLE);voicePanel.bringToFront();resumeVoice=QuangCarMediaService.pauseForVoice();voice.start();}
+ private void resumeVoice(){if(resumeVoice!=null){Runnable old=resumeVoice;resumeVoice=null;old.run();}}
+ private void cancelVoice(){if(voice!=null)voice.cancel();if(voicePanel!=null)voicePanel.setVisibility(View.GONE);resumeVoice();}
+ private void voiceResult(String raw){voicePanel.setVisibility(View.GONE);QuangVoiceQuery query=QuangVoiceQuery.parse(raw,voiceSource);
+  switch(query.action){case "pause":resumeVoice=null;return;case "stop":resumeVoice=null;QuangCarMediaService.stopCurrent();return;case "resume":resumeVoice=null;QuangCarMediaService.playCurrentFromUi();return;case "next":resumeVoice=null;QuangCarMediaService.skip(1);return;case "previous":resumeVoice=null;QuangCarMediaService.skip(-1);return;default:break;}
+  if(query.query.isEmpty()){resumeVoice();return;}libraryOpen=true;libraryParent="search";libraryTitle.setText("Kết quả giọng nói");blocked.setText("Đang tìm “"+query.query+"”…");loading.setVisibility(View.VISIBLE);final int request=++libraryRequest;updateGate();
+  QuangCarMediaService.search(this,query.query,query.source,items->{if(destroyed||request!=libraryRequest)return;displayAudioItems(items);if(query.action.equals("play")){for(android.media.browse.MediaBrowser.MediaItem item:items)if(item.isPlayable()){resumeVoice=null;QuangCarMediaService.selectChannel(this,item.getMediaId());return;}}resumeVoice();});
+ }
  private void queueSuggestions(String raw){final int request=++suggestRequest;if(suggestTask!=null)handler.removeCallbacks(suggestTask);String query=raw==null?"":raw.trim();getCarUiController().getSearchController().setSearchItems(java.util.Collections.emptyList());if((allowed()&&!libraryOpen&&("Private".equals(activeTask)||"Trình duyệt".equals(activeTask)))||!searching||query.length()<2||query.length()>100||query.contains("://"))return;
   suggestTask=()->QuangAutoAudioBridge.suggest(query,rows->{if(destroyed||!searching||request!=suggestRequest)return;java.util.ArrayList<SearchItem> hints=new java.util.ArrayList<>();for(String text:rows){Bundle extra=new Bundle();extra.putString("query",text);hints.add(new SearchItem.Builder().setTitle(text).setSubtitle("Gợi ý tìm kiếm").setExtras(extra).build());}getCarUiController().getSearchController().setSearchItems(hints);});handler.postDelayed(suggestTask,300);
  }
@@ -147,7 +165,7 @@ public final class QuangAutoActivity extends CarActivity {
   if(allow&&browser==null&&content!=null)open(MAY);
  }
  @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
- @Override public void onStop(){if(browser!=null){QuangCarMediaService.enterAudioOnly(browser);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
+ @Override public void onStop(){cancelVoice();if(browser!=null){QuangCarMediaService.enterAudioOnly(browser);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
  @Override public void onBackPressed(){if(libraryOpen){libraryBack();return;}if(browser!=null&&browser.back())return;super.onBackPressed();}
- @Override public void onDestroy(){destroyed=true;searching=false;suggestRequest++;libraryRequest++;handler.removeCallbacksAndMessages(null);if(sensors!=null)sensors.monitor.stop();if(browser!=null&&!browser.retainForAudio())browser.close();browser=null;browserListener=null;super.onDestroy();}
+ @Override public void onDestroy(){destroyed=true;if(voice!=null)voice.close();resumeVoice=null;searching=false;suggestRequest++;libraryRequest++;handler.removeCallbacksAndMessages(null);if(sensors!=null)sensors.monitor.stop();if(browser!=null&&!browser.retainForAudio())browser.close();browser=null;browserListener=null;super.onDestroy();}
 }

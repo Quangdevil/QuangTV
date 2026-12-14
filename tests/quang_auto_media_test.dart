@@ -113,4 +113,23 @@ void main() {
     SharedPreferences.setMockInitialValues({'quangtv_auto_channels': 'broken'});
     expect(await quangAutoMediaItems(), isEmpty);
   });
+  test('Tube voice scope skips TV/radio and keeps the clean query',()async{
+    final queries=<String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('quangtv/auto_audio'),(call)async{if(call.method=='tubeCatalog'){queries.add(call.arguments['query']);return [{'url':'https://www.youtube.com/watch?v=aqz-KE-bpKQ','title':'VTV1 clip'}];}return [];});
+    final client=MockClient((r)async=>throw StateError('Wrong public catalog'));
+    final rows=await quangAutoSearch('tìm bài VTV1',source:'aa:tube',client:client);expect(rows.single.id,'tube:aqz-KE-bpKQ');expect(queries,['VTV1']);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('quangtv/auto_audio'),null);
+  });
+  test('Vietnamese spoken TV number and unaccented radio stay in their scopes',()async{
+    SharedPreferences.setMockInitialValues({'quangtv_auto_channels':jsonEncode([{'name':'VTV1 HD','url':'https://example.org/voice-vtv1'}])});
+    final tv=await quangAutoSearch('mở kênh VTV một',source:'aa:tv');expect(tv.single.id,'https://example.org/voice-vtv1');
+    final client=MockClient((r)async=>http.Response(jsonEncode({'radios':[{'id':'voice-radio','name':'VOV Giao thông Hà Nội','url':'https://example.org/voice-radio'}]}),200,headers:{'content-type':'application/json; charset=utf-8'}));
+    final radio=await quangAutoSearch('giao thong ha noi',source:'aa:radio',client:client);expect(radio.single.id,'aa:radio:voice-radio');
+    expect(await quangAutoSearch('Không có kênh này',source:'aa:tv'),isEmpty);
+  });
+  test('Podcast voice returns playable episodes rather than falling into Tube',()async{
+    final client=MockClient((r)async=>http.Response(jsonEncode(r.url.path.endsWith('/audio')?{'podcasts':[{'id':887766,'name':'VOV Kinh tế'}]}:{'episodes':[{'name':'Bản tin mới','url':'https://example.org/voice-episode.mp3'}]}),200,headers:{'content-type':'application/json; charset=utf-8'}));
+    final rows=await quangAutoSearch('kinh te',source:'aa:podcast',client:client);expect(rows.single.id,startsWith('aa:episode:887766:'));expect(rows.single.playable,true);
+  });
+
 }

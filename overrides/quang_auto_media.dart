@@ -160,11 +160,22 @@ Future<List<String>> quangAutoLibrarySources(MediaItem item,{bool fresh=false}) 
   return quangAutoPlaybackSources(item);
 }
 
-Future<List<MediaItem>> quangAutoSearch(String query,{http.Client? client}) async {
- final text=query.trim().replaceFirst(RegExp(r'^(phát|mở|nghe|play)\s+(kênh\s+)?',caseSensitive:false),'');if(text.isEmpty)return quangAutoBrowse('aa:history',client:client);
- String normal(String value)=>value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9à-ỹ]'),'');
+Future<List<MediaItem>> quangAutoSearch(String query,{http.Client? client,String? source}) async {
+ var text=query.trim().replaceFirst(RegExp(r'^(?:tìm(?: kiếm)?|phát|mở|nghe|play)\s+(?:(?:bài(?: hát)?|nhạc|kênh|video)\s+)?',caseSensitive:false),'');
+ final digits={'một':'1','hai':'2','ba':'3','bốn':'4','năm':'5','sáu':'6','bảy':'7','tám':'8','chín':'9'};
+ text=text.replaceFirstMapped(RegExp(r'^v\s*t\s*v\s*(một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\b',caseSensitive:false),(m)=>'VTV${digits[m[1]!.toLowerCase()]}');
+ if(text.isEmpty)return quangAutoBrowse('aa:history',client:client);
+ if(source=='aa:tube')return quangAutoBrowse('aa:tube',query:text,client:client);
+ String normal(String value){var n=value.toLowerCase();for(final group in const {'[àáảãạăằắẳẵặâầấẩẫậ]':'a','[èéẻẽẹêềếểễệ]':'e','[ìíỉĩị]':'i','[òóỏõọôồốổỗộơờớởỡợ]':'o','[ùúủũụưừứửữự]':'u','[ỳýỷỹỵ]':'y','đ':'d'}.entries){n=n.replaceAll(RegExp(group.key),group.value);}return n.replaceAll(RegExp(r'[^a-z0-9]'),'');}
  final wanted=normal(text);final local=<MediaItem>[];
- for(final group in ['aa:tv','aa:radio']){try{local.addAll((await quangAutoBrowse(group,client:client)).where((item)=>normal(item.title).contains(wanted)));}catch(_) {}}
- if(local.isNotEmpty)return local;
+ if(source=='aa:podcast'){
+  final shows=await quangAutoBrowse('aa:podcast',client:client);final matched=shows.where((item)=>normal(item.title).contains(wanted)).toList();
+  final candidates=(matched.isNotEmpty?matched:shows).take(3);
+  final episodes=await Future.wait(candidates.map((show)=>quangAutoBrowse(show.id,client:client)));
+  return episodes.expand((rows)=>rows).where((item)=>item.playable==true&&(matched.isNotEmpty||normal(item.title).contains(wanted))).take(40).toList();
+ }
+ final groups=source=='aa:tv'?['aa:tv']:source=='aa:radio'?['aa:radio']:['aa:tv','aa:radio'];
+ for(final group in groups){try{local.addAll((await quangAutoBrowse(group,client:client)).where((item)=>normal(item.title).contains(wanted)));}catch(_) {}}
+ if(local.isNotEmpty||source=='aa:tv'||source=='aa:radio')return local;
  return quangAutoBrowse('aa:tube',query:text,client:client);
 }
