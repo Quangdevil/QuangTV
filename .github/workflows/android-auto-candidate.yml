@@ -12,6 +12,10 @@ on:
         description: Publish an already tested successful candidate run without rebuilding
         type: string
         default: ''
+      draft:
+        description: Stage the existing artifact as a draft until local runtime QA passes
+        type: boolean
+        default: true
 permissions:
   contents: write
 concurrency:
@@ -129,6 +133,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: Quangdevil/QuangTV
       ARTIFACT_RUN: ${{ inputs.artifact_run }}
+      STAGE_DRAFT: ${{ inputs.draft }}
     steps:
       - name: Verify the original candidate run
         run: |
@@ -160,4 +165,6 @@ jobs:
           sha256sum "$APK" > SHA256SUMS.txt
           printf 'Single Mây Video launcher with retained active media controls; remove automatic phone video PiP. Fix taught Vietmap login matching and saving; capture end-screen anchors automatically. Synthetic login/settings and AA 17.9 DHU trial passed. Samsung, actual Vietmap Live and AA 18.1 remain unverified.\n\nPreview 2 OTA update. Candidate compilation, tests, APK package and stable-signer checks passed. Source: %s\n\nAndroid installation confirmation and KingInstaller are required. Device compatibility depends on hardware verification.\n' "$PREVIEW_SHA" > notes.txt
           cat SHA256SUMS.txt >> notes.txt
-          gh release create "$TAG" "$APK" SHA256SUMS.txt --target "$PREVIEW_SHA" --prerelease --latest=false --title "QuangTV Auto Preview 2 · Build ${PREVIEW_BUILD}" --notes-file notes.txt
+          DRAFT=()
+          if [[ "$STAGE_DRAFT" = true ]]; then DRAFT=(--draft); fi
+          gh release create "$TAG" "$APK" SHA256SUMS.txt "${DRAFT[@]}" --target "$PREVIEW_SHA" --prerelease --latest=false --title "QuangTV Auto Preview 2 · Build ${PREVIEW_BUILD}" --notes-file notes.txt
