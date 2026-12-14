@@ -8,6 +8,10 @@ on:
         description: Publish preview after runtime verification
         type: boolean
         default: false
+      artifact_run:
+        description: Publish an already tested successful candidate run without rebuilding
+        type: string
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -15,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compile:
+    if: ${{ inputs.artifact_run == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -115,3 +120,44 @@ jobs:
           APK="QuangTV-Auto-Preview2-build${{ github.run_number }}-arm64.apk"
           cp upstream/flutter_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$APK"
           gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --prerelease --latest=false --title "QuangTV Auto Preview 2 · build ${{ github.run_number }}" --notes "Preview 2 only. Fix Android Auto media-service binding permission and expose saved public channels. Add a separate Preview 2 OTA channel with package, signer and version checks. Signed with the existing Preview 2 test key; install over Preview 2. Phone/car runtime compatibility still requires testing on the user's head unit. Commit: $GITHUB_SHA"
+
+  publish-existing:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.artifact_run != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Quangdevil/QuangTV
+      ARTIFACT_RUN: ${{ inputs.artifact_run }}
+    steps:
+      - name: Verify the original candidate run
+        run: |
+          [[ "$ARTIFACT_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$ARTIFACT_RUN" > run.json
+          gh api "repos/$GH_REPO/actions/runs/$ARTIFACT_RUN/jobs" > jobs.json
+          python3 - <<'PYCODE'
+          import json,re,os
+          r=json.load(open('run.json')); jobs=json.load(open('jobs.json'))['jobs']
+          assert r['repository']['full_name']=='Quangdevil/QuangTV'
+          assert r['head_repository']['full_name']=='Quangdevil/QuangTV'
+          assert r['workflow_id']==403270049 and r['conclusion']=='success'
+          assert r['event'] in ('workflow_dispatch','push')
+          assert re.fullmatch('[0-9a-f]{40}',r['head_sha'])
+          assert any(j['name']=='compile' and j['conclusion']=='success' and any(s['name']=='Verify packaged projection service and minified classes' and s['conclusion']=='success' for s in j['steps']) for j in jobs)
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('PREVIEW_BUILD='+str(int(r['run_number']))+'\n')
+              f.write('PREVIEW_SHA='+r['head_sha']+'\n')
+          PYCODE
+      - name: Publish tested APK to the Preview OTA channel
+        run: |
+          TAG="auto-preview2-build${PREVIEW_BUILD}"
+          EXISTING_SHA=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
+          test "$EXISTING_SHA" = "$PREVIEW_SHA"
+          gh run download "$ARTIFACT_RUN" -n QuangTV-Auto-Preview-arm64 -D artifact
+          APK="QuangTV-Auto-Preview2-build${PREVIEW_BUILD}-arm64.apk"
+          TAG="auto-preview2-build${PREVIEW_BUILD}"
+          mv artifact/app-arm64-v8a-release.apk "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
+          printf 'Single Mây Video launcher with retained active media controls; remove automatic phone video PiP. Fix taught Vietmap login matching and saving; capture end-screen anchors automatically. Synthetic login/settings and AA 17.9 DHU trial passed. Samsung, actual Vietmap Live and AA 18.1 remain unverified.\n\nPreview 2 OTA update. Candidate compilation, tests, APK package and stable-signer checks passed. Source: %s\n\nAndroid installation confirmation and KingInstaller are required. Device compatibility depends on hardware verification.\n' "$PREVIEW_SHA" > notes.txt
+          cat SHA256SUMS.txt >> notes.txt
+          gh release create "$TAG" "$APK" SHA256SUMS.txt --target "$PREVIEW_SHA" --prerelease --latest=false --title "QuangTV Auto Preview 2 · Build ${PREVIEW_BUILD}" --notes-file notes.txt
