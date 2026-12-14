@@ -27,7 +27,7 @@ for name in ('app.tvviewer.player.QuangAutoService', 'app.tvviewer.player.QuangC
     assert re.search(r'android:exported.*(?:0xffffffff|true)', attributes), f'{name} must be exported'
 assert 'android.intent.category.CAR_LAUNCHER' in manifest
 assert 'org.mozilla.gecko.process.GeckoChildProcessServices' in manifest
-assert 'android.media.browse.MediaBrowserService' in manifest
+assert 'android.media.browse.MediaBrowserService' not in manifest, 'Separate media-browser launcher must not be advertised'
 assert 'com.google.android.gms.car.category.CATEGORY_PROJECTION' in manifest
 assert 'com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM' in manifest
 # Check the descriptor shipped in the APK, not merely Java/manifest classes.
