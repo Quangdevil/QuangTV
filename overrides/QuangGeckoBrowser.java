@@ -42,7 +42,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private long pendingTubePosition;
     private final Map<GeckoSession,Boolean> canBack=new IdentityHashMap<>();
     private GeckoSession session;
-    private boolean full, appPage, active=true, closed, ready;
+    private boolean pendingFullscreen;private boolean full, appPage, active=true, closed, ready;
     private String pending;
 
     public QuangGeckoBrowser(Context context, boolean applicationPage, Listener listener) {
@@ -69,8 +69,8 @@ public final class QuangGeckoBrowser extends LinearLayout {
         // TextureView composes into Android Auto's projected view hierarchy.
         view.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);view.coverUntilFirstPaint(BG);
         page.addView(view,new FrameLayout.LayoutParams(-1,-1));
-        exit=button("×","Thoát toàn màn hình",()->{if(session!=null)session.exitFullScreen();setFull(false);});
-        FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.END);page.addView(exit,ep);exit.setVisibility(GONE);
+        exit=button(carPlayback?"× Thoát":"×","Thoát toàn màn hình",()->{if(session!=null)session.exitFullScreen();setFull(false);});
+        FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(dp(carPlayback?112:48),dp(carPlayback?64:48),Gravity.TOP|Gravity.END);page.addView(exit,ep);exit.setVisibility(GONE);
         tools=new LinearLayout(context);tools.setGravity(Gravity.CENTER);tools.setBackgroundColor(PANEL);
         tools.addView(button("‹","Quay lại",this::back),new LayoutParams(0,dp(48),1));
         tools.addView(button("›","Tiến tới",()->{if(session!=null)session.goForward();}),new LayoutParams(0,dp(48),1));
@@ -98,7 +98,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
                         return GeckoResult.fromValue(null);
                     }
                 },"may");
-                if(closed)return;ready=true;newTab(false);if(pending!=null){String target=pending;pending=null;navigate(target);}else if(!appPage)home();
+                if(closed)return;ready=true;newTab(false);if(pending!=null){String target=pending;pending=null;navigate(target);}else if(!appPage)home();if(pendingFullscreen){pendingFullscreen=false;setFull(true);}
             },error->{if(!closed)state.setText("Không khởi động được trình duyệt. Đóng và mở lại Mây.");});
         }catch(RuntimeException error){state.setText("Không khởi động được trình duyệt.");}
     }
@@ -199,7 +199,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
     }
     private void sendCarChannel(){WebExtension.Port port=controls.get(session);if(port==null||pendingCarChannel==null)return;try{port.postMessage(new JSONObject().put("op","channel").put("title",pendingCarChannel));pendingCarChannel=null;}catch(JSONException ignored){}}
     public void setActive(boolean value){active=value;if(session!=null)session.setActive(value&&!showingHome);}
-    public void enterFullscreen(){setFull(true);}
+    public void enterFullscreen(){if(!ready)pendingFullscreen=true;setFull(true);}
     private void setFull(boolean value){full=value;header.setVisibility(value||appPage?GONE:VISIBLE);tools.setVisibility(value||appPage?GONE:VISIBLE);state.setVisibility(value?GONE:VISIBLE);exit.setVisibility(value?VISIBLE:GONE);if(listener!=null)listener.fullscreen(value);}
     private View menuView;
     private void choose(String title,String[] items,java.util.function.IntConsumer action){
