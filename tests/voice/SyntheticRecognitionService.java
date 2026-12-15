@@ -10,7 +10,7 @@ public final class SyntheticRecognitionService extends RecognitionService {
    // A synthetic external source never opens a device microphone.
    createContext(new ContextParams.Builder().setNextAttributionSource(callback.getCallingAttributionSource()).build());
    callback.readyForSpeech(Bundle.EMPTY);
-   main.postDelayed(()->{try{Bundle result=new Bundle();result.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION,new ArrayList<>(Arrays.asList("Phát bài Nắng Ấm Xa Dần")));String mode=getSharedPreferences("fixture",0).getString("mode","final");if(mode.equals("partial"))callback.partialResults(result);else if(mode.equals("segment")){callback.segmentResults(result);callback.endOfSegmentedSession();}else callback.results(result);}catch(Exception e){throw new RuntimeException(e);}},1200);
+   main.postDelayed(()->{try{Bundle result=new Bundle();result.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION,new ArrayList<>(Arrays.asList("Phát bài Nắng Ấm Xa Dần")));String mode=getSharedPreferences("fixture",0).getString("mode","final");if(mode.equals("error"))callback.error(SpeechRecognizer.ERROR_NETWORK);else if(mode.equals("partial"))callback.partialResults(result);else if(mode.equals("segment")){callback.segmentResults(result);callback.endOfSegmentedSession();}else callback.results(result);}catch(Exception e){throw new RuntimeException(e);}},1200);
   }catch(Exception e){try{callback.error(SpeechRecognizer.ERROR_CLIENT);}catch(Exception ignored){}}
  }
  protected void onStopListening(Callback callback){}

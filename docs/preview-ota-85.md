@@ -1,0 +1,13 @@
+# Preview 85: browser, fullscreen and voice retry
+
+Source `d8978bc8d69827f00016ffe8178efba12a8db013`; candidate 49524338618; exact-artifact relay 49525539965. APK 122459916 bytes, SHA256 `7b958c421d8426ae4c0c65f4fb5ef3fd64a75d71749447ef94467870da64cbb9`. Stable signer/package/minified classes passed. Installed through KingInstaller on Android 17; installed base hash matched the release candidate.
+
+AA 17.9 Release, DHU dummy audio, emulator no-audio. This is not a Samsung/AA18.1/VF8 hardware test. No Mac microphone captured. A synthetic speech provider first emitted ERROR_NETWORK: [visible retry controls](preview85-evidence/voice-error.png). Changing the fixture to partial-only then tapping Nói lại on the same panel produced [19 Tube search results](preview85-evidence/retry-results.png), without starting playback. The provider fixture is test-only and not part of the released APK.
+
+Persistent native 64dp Nói/Tìm/Toàn màn controls replace tiny rail buttons. The microphone is a drawn icon with text. The error panel has Nói lại/Tìm ngay/Đóng; retry restarts recognition instead of toggling it closed. The embedded car Tube button also uses Nói with a larger target.
+
+[Restricted browser](preview85-evidence/browser-restricted.png) keeps a pending tab request. Changing simulated AA state to allowed opened the browser home automatically; typing example.com via the actual AA search UI [loaded the page](preview85-evidence/example.png). Browser input is not routed to public audio search while restricted. [Fullscreen](preview85-evidence/fullscreen.png) hides app chrome within the AA allocated surface; [Exit](preview85-evidence/exit-restored.png) restores controls. A new video restriction [exits fullscreen and restores audio controls](preview85-evidence/restricted-exits-full.png). Temporary app stop/home and return [preserved the loaded browser page](preview85-evidence/browser-resumed-final.png). Process-death restoration is not established.
+
+AA driving restrictions are retained. No all-flags override is included. These checks do not establish that VF8 video rendering is fixed. Fullscreen cannot force Android Auto to remove its own dashboard/map/system chrome. Crash buffer empty after the tests.
+
+Published the unchanged tested artifact as auto-preview2-build85. The actual Dart selector passed against the live unauthenticated GitHub feed using the app Accept header, selecting build85 with the matching asset digest after initial index propagation. Production latest remained quangtv-v1.3.0-build216. Android/KingInstaller confirmation remains required; Samsung OTA installation not tested. Restored emulator recognition provider, stopped app/DHU and closed emulator.
