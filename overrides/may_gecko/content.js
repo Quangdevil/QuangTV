@@ -5,7 +5,7 @@ const report=()=>{const title=document.getElementById('channel-title')?.textCont
 document.addEventListener('playing',report,true);
 const titleNode=document.getElementById('channel-title');if(titleNode)new MutationObserver(report).observe(titleNode,{childList:true,subtree:true,characterData:true});
 port.onMessage.addListener(message=>{
- if(message?.op==='car-controls'){carControls=message.enabled===true;return;}
+ if(message?.op==='car-controls'){carControls=message.enabled===true;const mic=document.getElementById('tube-voice');if(carControls&&mic&&mic.style){mic.textContent='Nói';mic.style.minHeight='64px';mic.style.minWidth='112px';mic.style.fontSize='20px';mic.setAttribute('aria-label','Tìm bằng giọng nói');}return;}
  if(message?.op==='cancel-channel'){channelRequest++;return;}
  if(message?.op==='channel'&&typeof message.title==='string'&&message.title.length<=300){
    const normalize=text=>text.toLowerCase().replace(/\s*\(.*?\)|\s*\[(.*?)\]/g,'').replace(/\b(?:hd|sd|fhd|4k)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
