@@ -6,6 +6,7 @@ document.addEventListener('playing',report,true);
 const titleNode=document.getElementById('channel-title');if(titleNode)new MutationObserver(report).observe(titleNode,{childList:true,subtree:true,characterData:true});
 port.onMessage.addListener(message=>{
  if(message?.op==='car-controls'){carControls=message.enabled===true;const mic=document.getElementById('tube-voice');if(carControls&&mic&&mic.style){mic.textContent='Nói';mic.style.minHeight='64px';mic.style.minWidth='112px';mic.style.fontSize='20px';mic.setAttribute('aria-label','Tìm bằng giọng nói');}return;}
+ if(message?.op==='car-fullscreen'){if(carControls)setCarFullscreen(message.enabled===true);return;}
  if(message?.op==='cancel-channel'){channelRequest++;return;}
  if(message?.op==='channel'&&typeof message.title==='string'&&message.title.length<=300){
    const normalize=text=>text.toLowerCase().replace(/\s*\(.*?\)|\s*\[(.*?)\]/g,'').replace(/\b(?:hd|sd|fhd|4k)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
@@ -59,4 +60,15 @@ if(typeof location!=='undefined'&&location.pathname.startsWith('/tube')){
   // A new iframe or an old onReady default must not reset the saved choice.
   if(lastFrame!==f.frame.id||(Number.isFinite(actual)&&Math.abs(actual-desired)>0.5&&Date.now()-lastSent>500)){lastFrame=f.frame.id;apply();}else paint();
  });paint();
+}
+
+// Expand the player itself, not just the native browser chrome. Reversible on exit.
+function setCarFullscreen(enabled){
+ const key='may-car-fullscreen-style';let style=document.getElementById(key);
+ if(!style){style=document.createElement('style');style.id=key;style.textContent=`
+ html.may-car-fullscreen,html.may-car-fullscreen body{overflow:hidden!important;background:#000!important;}
+ html.may-car-fullscreen #tube-player,html.may-car-fullscreen video{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;z-index:2147483640!important;background:#000!important;object-fit:contain!important;aspect-ratio:auto!important;}
+ html.may-car-fullscreen #tube-player iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;}
+ `;document.documentElement.appendChild(style);}
+ document.documentElement.classList.toggle('may-car-fullscreen',enabled);
 }
