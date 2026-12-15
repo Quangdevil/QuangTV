@@ -39,7 +39,7 @@ public final class QuangAutoActivity extends CarActivity {
  private final Handler handler=new Handler(Looper.getMainLooper());
  private String lastGate="";
  private boolean wasAllowed;
- private boolean libraryOpen,destroyed;
+ private boolean libraryOpen,destroyed,pendingTask;private String pendingTaskUrl;
  private int libraryRequest;
  private String libraryParent="root";
  private final Runnable poll=new Runnable(){public void run(){if(sensors!=null)sensors.monitor.tick(SystemClock.uptimeMillis());updateNowPlaying();handler.postDelayed(this,1000);}};
@@ -144,7 +144,7 @@ public final class QuangAutoActivity extends CarActivity {
  private android.graphics.drawable.StateListDrawable buttonBackground(int color){android.graphics.drawable.StateListDrawable state=new android.graphics.drawable.StateListDrawable();state.addState(new int[]{android.R.attr.state_pressed},background(0xff465a58,16));state.addState(new int[]{android.R.attr.state_focused},background(0xff465a58,16));state.addState(new int[]{},background(color,16));return state;}
  private void styleButton(Button b){b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackground(buttonBackground(0xff252830));}
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
- private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackground(buttonBackground(0xff252830));b.setOnClickListener(v->{cancelVoice();activeTask=title;for(int i=0;i<rail.getChildCount();i++){View child=rail.getChildAt(i);if(child instanceof Button)child.setBackground(buttonBackground(child==b?0xff38504b:0xff252830));}getCarUiController().getSearchController().hideSearchBox();getCarUiController().getStatusBarController().hideAppHeader();if(!allowed()){String group="QuangTV".equals(title)?"aa:tv":"QuangTube".equals(title)?"aa:tube":"Radio".equals(title)?"aa:radio":"Podcast".equals(title)?"aa:podcast":null;if(group!=null)showAudioLibrary(group);else updateGate();}else{libraryOpen=false;open(url);}});rail.addView(b,new LinearLayout.LayoutParams(dp(108),dp(52)));}
+ private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackground(buttonBackground(0xff252830));b.setOnClickListener(v->{cancelVoice();pendingTask=false;activeTask=title;for(int i=0;i<rail.getChildCount();i++){View child=rail.getChildAt(i);if(child instanceof Button)child.setBackground(buttonBackground(child==b?0xff38504b:0xff252830));}getCarUiController().getSearchController().hideSearchBox();getCarUiController().getStatusBarController().hideAppHeader();if(!allowed()){String group="QuangTV".equals(title)?"aa:tv":"QuangTube".equals(title)?"aa:tube":"Radio".equals(title)?"aa:radio":"Podcast".equals(title)?"aa:podcast":null;if(group!=null)showAudioLibrary(group);else{pendingTask=true;pendingTaskUrl=url;libraryOpen=true;updateGate();}}else{libraryOpen=false;open(url);}});rail.addView(b,new LinearLayout.LayoutParams(dp(108),dp(52)));}
  private boolean allowed(){return sensors!=null&&sensors.monitor.allowed();}
  private void open(String url){
   if(!allowed()){updateGate();return;}
@@ -161,7 +161,7 @@ public final class QuangAutoActivity extends CarActivity {
  private void showCurrentVideo(){if(!allowed())return;if("Trình duyệt".equals(activeTask)){libraryOpen=false;open(null);return;}if(showVideoItem(QuangCarMediaService.currentMediaId(),String.valueOf(QuangCarMediaService.currentTitle())))return;libraryOpen=false;open("QuangTube".equals(activeTask)?MAY+"tube":MAY);}
  private void updateGate(){
   if(blocked==null)return;
-  boolean allow=allowed();String gate=sensors==null?"connecting":sensors.monitor.reason();
+  boolean allow=allowed();if(!allow&&browser!=null)browser.exitFullscreen();if(allow&&pendingTask){pendingTask=false;libraryOpen=false;cancelVoice();open(pendingTaskUrl);return;}String gate=sensors==null?"connecting":sensors.monitor.reason();
   fullButton.setEnabled(allow);fullButton.setText(allow?"Toàn màn":"AA hạn chế hình");videoButton.setText("Trình duyệt".equals(activeTask)?"Mở Mây":"Xem video");videoButton.setVisibility(allow?View.VISIBLE:View.GONE);gateStatus.setText(allow?"AA cho phép video · Chạm Xem video để trở lại hình":"restricted".equals(gate)?("Trình duyệt".equals(activeTask)?"AA đang hạn chế trình duyệt · Chưa mở trang":"AA đang cấm video · Tiếp tục chọn nội dung âm thanh"):"Đang chờ trạng thái AA cho phép video");
   boolean beganMoving=wasAllowed&&!allow;wasAllowed=allow;
   if(beganMoving&&!libraryOpen){showAudioLibrary(QuangCarMediaService.currentGroup());return;}

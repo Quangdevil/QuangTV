@@ -200,6 +200,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private void sendCarChannel(){WebExtension.Port port=controls.get(session);if(port==null||pendingCarChannel==null)return;try{port.postMessage(new JSONObject().put("op","channel").put("title",pendingCarChannel));pendingCarChannel=null;}catch(JSONException ignored){}}
     public void setActive(boolean value){active=value;if(session!=null)session.setActive(value&&!showingHome);}
     public void enterFullscreen(){if(!ready)pendingFullscreen=true;setFull(true);}
+    public void exitFullscreen(){if(!full&&!pendingFullscreen)return;pendingFullscreen=false;if(session!=null)session.exitFullScreen();setFull(false);}
     private void setFull(boolean value){full=value;header.setVisibility(value||appPage?GONE:VISIBLE);tools.setVisibility(value||appPage?GONE:VISIBLE);state.setVisibility(value?GONE:VISIBLE);exit.setVisibility(value?VISIBLE:GONE);if(listener!=null)listener.fullscreen(value);}
     private View menuView;
     private void choose(String title,String[] items,java.util.function.IntConsumer action){
