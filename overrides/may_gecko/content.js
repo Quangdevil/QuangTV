@@ -67,6 +67,8 @@ function setCarFullscreen(enabled){
  const key='may-car-fullscreen-style';let style=document.getElementById(key);
  if(!style){style=document.createElement('style');style.id=key;style.textContent=`
  html.may-car-fullscreen,html.may-car-fullscreen body{overflow:hidden!important;background:#000!important;}
+ html.may-car-fullscreen body *{visibility:hidden!important;}
+ html.may-car-fullscreen #tube-player,html.may-car-fullscreen #tube-player *,html.may-car-fullscreen video{visibility:visible!important;}
  html.may-car-fullscreen #tube-player,html.may-car-fullscreen video{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;z-index:2147483640!important;background:#000!important;object-fit:contain!important;aspect-ratio:auto!important;}
  html.may-car-fullscreen #tube-player iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;}
  `;document.documentElement.appendChild(style);}

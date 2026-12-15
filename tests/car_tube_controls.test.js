@@ -15,3 +15,17 @@ listener({source:frame.contentWindow,origin:'https://www.youtube-nocookie.com',d
 let intercepted=false;const microphone={target:{closest(selector){return selector==='#tube-voice';}},preventDefault(){intercepted=true;},stopImmediatePropagation(){}};
 click(microphone);assert.equal(intercepted,false,'phone microphone keeps its own handler');
 native({op:'car-controls',enabled:true});click(microphone);assert.equal(intercepted,true);assert.equal(sent.at(-1).op,'voice-search');
+
+// Fullscreen is a reversible car-only layout; phone chrome must stay untouched.
+const classes=new Set(),styles=[];
+document.documentElement={appendChild(style){styles.push(style);},classList:{toggle(name,on){if(on)classes.add(name);else classes.delete(name);}}};
+document.createElement=()=>({});
+native({op:'car-fullscreen',enabled:true});
+assert.ok(classes.has('may-car-fullscreen'));
+assert.match(styles.at(-1).textContent,/width:100vw/);
+assert.match(styles.at(-1).textContent,/object-fit:contain/);
+native({op:'car-fullscreen',enabled:false});
+assert.equal(classes.size,0);
+native({op:'car-controls',enabled:false});
+native({op:'car-fullscreen',enabled:true});
+assert.equal(classes.size,0,'phone page is not expanded by car messages');
