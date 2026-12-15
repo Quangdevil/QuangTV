@@ -163,7 +163,7 @@ public final class QuangAutoActivity extends CarActivity {
   if(blocked==null)return;
   boolean allow=allowed();if(!allow&&browser!=null)browser.exitFullscreen();if(allow&&pendingTask){pendingTask=false;libraryOpen=false;cancelVoice();open(pendingTaskUrl);return;}String gate=sensors==null?"connecting":sensors.monitor.reason();
   fullButton.setEnabled(allow);fullButton.setText(allow?"Toàn màn":"AA hạn chế hình");videoButton.setText("Trình duyệt".equals(activeTask)?"Mở Mây":"Xem video");videoButton.setVisibility(allow?View.VISIBLE:View.GONE);gateStatus.setText(allow?"AA cho phép video · Chạm Xem video để trở lại hình":"restricted".equals(gate)?("Trình duyệt".equals(activeTask)?"AA đang hạn chế trình duyệt · Chưa mở trang":"AA đang cấm video · Tiếp tục chọn nội dung âm thanh"):"Đang chờ trạng thái AA cho phép video");
-  boolean beganMoving=wasAllowed&&!allow;wasAllowed=allow;
+  boolean beganMoving=wasAllowed&&!allow&&!"stopped".equals(gate);wasAllowed=allow;
   if(beganMoving&&!libraryOpen){showAudioLibrary(QuangCarMediaService.currentGroup());return;}
   if(!gate.equals(lastGate)){lastGate=gate;QuangAutoDiagnostics.record(this,"gate="+gate,null);}
   if(!libraryOpen)blocked.setText("waiting-for-status".equals(gate)||"connecting".equals(gate)?"Đang chờ trạng thái đỗ · Có thể chọn nội dung âm thanh":"Chọn một danh mục để nghe");
