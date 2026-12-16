@@ -1,0 +1,21 @@
+# Preview 97: parked restore, voice completion and playback ownership
+
+Final source c48cbab4c6782ac381277cfd538b6b021b9bbdf1, candidate 49744000050. Earlier 91/93/95 artifacts remain draft and are not the user update.
+
+A restriction records a pending video return; a later permitted state restores the previous browser/player instead of leaving the user in the audio list. Selecting Tube/TV audio while restricted also schedules a permitted-state return. Playback intent survives asynchronous Gecko initialization. Audible autoplay permission is scoped to the active car browser, an explicitly selected Tube item, a May top page and May/YouTube origins. It does not change AA driving flags.
+
+Voice stable-partial/final fallback is bounded more tightly. Recognized draft text is automatically searched after a network/server error, with no transport command executed from incomplete text. Synthetic partial+network-error tests produced 19 results on the 91 and 93 candidates without tapping Find.
+
+Explicit pause-page messages pause the old iframe/media when changing tabs or navigation. The web player requests audio focus; loss pauses rather than competing. A synthetic focus-only app (no output/no microphone) obtained focus and the 91 candidate changed to PAUSED. Native source changes stop the prior output before loading. A new native-audio extraction is coalesced with in-flight requests for the same video; catalog work has a separate queue and short cache; duplicate full retries are removed. The AA recommendations list no longer prepends listening history; history remains a separate browse action. These changes do not reproduce YouTube account personalization.
+
+Limits: a fresh 93 native-source attempt returned NewPipe SignInConfirmNotBotException. Source availability and cold latency therefore remain variable; no general claim of fixed YouTube verification or fast loading. The 91 run played the selected native song; the later fresh requests failed verification. Browser fullscreen remains within the surface allocated by AA's legacy projection. A migration to the official parked-activity route is not included and VF8 Maps-pane removal is not established. See https://developer.android.com/training/cars/platforms/android-auto and https://developer.android.com/training/cars/parked/auto .
+
+Final artifact relay 49745156525; APK 122461928 bytes; SHA256 68cfc42e1ec549f3374b909b6f0c2db8c0fc4cc70c50db03733586bd8da0fbbe. Package/stable signer/minified checks passed. Installed through KingInstaller and pulled base hash matched.
+
+Android17 emulator no-audio; AA17.9 Release; DHU dummy audio. Synthetic partial+network-error recognition [automatically displayed 19 results](preview97-evidence/voice-results.png). Selecting the first result in restricted state then changing DHU to allowed [automatically opened and PLAYED video](preview97-evidence/auto-video.png), without a video/Play tap. Web session PLAYING, native session NONE. The native source attempt had failed YouTube verification, so this does not establish gap-free position handoff from a successfully playing native source on final97. The 91 candidate had played native audio successfully. Final97 focus-only competitor obtained focus (request=1); web session changed to PAUSED, native remained NONE. No crash buffer entries.
+
+Preload failure cooldown now stays in place for 30 seconds instead of clearing on error. The final run showed one native-request verification error followed by one preload verification error; it did not repeat failures several times per second as the 95 run did. Cold source availability remains unresolved.
+
+No Mac audio/microphone used. Test APK is not packaged in the release. Real Samsung/AA18.1/VF8 and Spotify-specific behavior remain unverified. Fullscreen Maps-pane removal and YouTube-personalized recommendations are not implemented.
+
+Published unchanged tested APK as auto-preview2-build97. Actual Dart selector passed against the live unauthenticated releases feed using the app Accept header, selecting build97 and matching asset digest after GitHub index propagation. Production latest remained quangtv-v1.3.0-build216. Android/KingInstaller confirmation is still required; Samsung OTA installation is not tested. Restored default emulator recognizer and stopped test app/DHU/emulator.
