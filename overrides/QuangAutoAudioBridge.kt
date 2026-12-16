@@ -37,7 +37,7 @@ object QuangAutoAudioBridge {
         val now=android.os.SystemClock.elapsedRealtime()
         if(now-(warming[id] ?: -300000L)<30000)return
         warming[id]=now
-        QuangYouTube.audioPlayback(context.applicationContext,"https://www.youtube.com/watch?v=$id") { item,error -> if(error!=null)warming.remove(id) else item?.get("title")?.toString()?.let{record(context,id,it)} }
+        QuangYouTube.audioPlayback(context.applicationContext,"https://www.youtube.com/watch?v=$id") { item,error -> if(error==null)item?.get("title")?.toString()?.let{record(context,id,it)} }
     }
     @JvmStatic fun record(context:Context,id:String,title:String) { save(context,id,title,null) }
     @JvmStatic fun progress(context:Context,id:String,title:String,positionMs:Long) { save(context,id,title,positionMs.coerceAtLeast(0)) }
