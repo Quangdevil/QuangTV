@@ -41,6 +41,7 @@ void main() {
       return [{'url':'https://www.youtube.com/watch?v=aqz-KE-bpKQ','title':'QA video','positionMs':42000,'author':'QA Artist','duration':245},{'url':'https://youtube.com.evil/watch?v=aqz-KE-bpKQ','title':'invalid'}];
     });
     final rows=await quangAutoBrowse('aa:tube');expect(rows.map((r)=>r.id),['aa:history','tube:aqz-KE-bpKQ']);
+    expect(calls, isNot(contains('history')), reason:'Recommendations must not prepend listening history');
     expect(rows.last.artUri.toString(),'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg');
     expect(rows.last.artist,'QA Artist');expect(rows.last.duration,const Duration(seconds:245));expect(rows.last.extras?['durationMs'],245000);
     expect(await quangAutoLibrarySources(rows.last),['https://example.org/video.mp4']);

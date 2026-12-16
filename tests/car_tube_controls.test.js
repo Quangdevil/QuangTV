@@ -29,3 +29,5 @@ assert.equal(classes.size,0);
 native({op:'car-controls',enabled:false});
 native({op:'car-fullscreen',enabled:true});
 assert.equal(classes.size,0,'phone page is not expanded by car messages');
+
+native({op:'pause-page'});assert.equal(commands.at(-1)[0].func,'pauseVideo','switching tabs must explicitly pause the iframe');

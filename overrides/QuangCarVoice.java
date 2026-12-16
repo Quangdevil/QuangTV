@@ -27,11 +27,11 @@ final class QuangCarVoice implements AutoCloseable {
    public void onReadyForSpeech(Bundle b){if(current())listener.status("Đang nghe micro xe… Nói tên bài, kênh hoặc nghệ sĩ.");}
    public void onBeginningOfSpeech(){}public void onRmsChanged(float value){}public void onBufferReceived(byte[] b){}public void onEvent(int t,Bundle b){}
    public void onEndOfSpeech(){if(current()){listener.status("Đang nhận dạng…");stopInput();awaitFinal();}}
-   public void onPartialResults(Bundle b){if(!current())return;ArrayList<String> values=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(values!=null&&!values.isEmpty()){String next=values.get(0).trim();listener.status("Đã nghe: "+next);if(!next.isEmpty()&&!next.equals(draft)){draft=next;if(settle!=null)main.removeCallbacks(settle);settle=()->{if(current()){stopInput();if(recognizer!=null)recognizer.stopListening();awaitFinal();}};main.postDelayed(settle,2000);}}}
+   public void onPartialResults(Bundle b){if(!current())return;ArrayList<String> values=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(values!=null&&!values.isEmpty()){String next=values.get(0).trim();listener.status("Đã nghe: "+next);if(!next.isEmpty()&&!next.equals(draft)){draft=next;if(settle!=null)main.removeCallbacks(settle);settle=()->{if(current()){stopInput();if(recognizer!=null)recognizer.stopListening();awaitFinal();}};main.postDelayed(settle,1200);}}}
    public void onResults(Bundle b){if(current())complete(b);}
    public void onSegmentResults(Bundle b){if(current())complete(b);}
    public void onEndOfSegmentedSession(){if(current()){if(!draft.isEmpty())submitDraft();else {cancel();listener.error("Chưa nghe rõ. Chạm micro để thử lại.");}}}
-   public void onError(int code){if(!current())return;if(!draft.isEmpty()&&(code==SpeechRecognizer.ERROR_NO_MATCH||code==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)){submitDraft();return;}cancel();listener.error(errorText(code));}
+   public void onError(int code){if(!current())return;if(!draft.isEmpty()&&(code==SpeechRecognizer.ERROR_NO_MATCH||code==SpeechRecognizer.ERROR_SPEECH_TIMEOUT||code==SpeechRecognizer.ERROR_NETWORK||code==SpeechRecognizer.ERROR_NETWORK_TIMEOUT||code==SpeechRecognizer.ERROR_SERVER)){submitDraft();return;}cancel();listener.error(errorText(code));}
   });
   running=true;record.startRecording();recognizer.startListening(intent);listener.status("Đang mở micro xe…");
   final CarAudioRecord source=record;final ParcelFileDescriptor sink=output;
@@ -39,7 +39,7 @@ final class QuangCarVoice implements AutoCloseable {
   main.postDelayed(()->{if(!closed&&request==generation){if(!draft.isEmpty()){submitDraft();return;}cancel();listener.error("Chưa nhận được câu nói. Kiểm tra quyền micro và dịch vụ giọng nói trên điện thoại.");}},18000);
  }catch(Exception e){cancel();listener.error("Android Auto chưa mở được micro xe. Kiểm tra quyền micro QuangTV và kết nối xe.");}}
  private void complete(Bundle b){ArrayList<String> values=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);String value=values==null||values.isEmpty()?draft:values.get(0).trim();if(value.isEmpty()){cancel();listener.error("Chưa nghe rõ. Chạm micro để thử lại.");return;}cancel();listener.result(value,true);}
- private void awaitFinal(){if(finishDraft!=null)main.removeCallbacks(finishDraft);finishDraft=()->{if(!closed&&!draft.isEmpty())submitDraft();};main.postDelayed(finishDraft,2000);}
+ private void awaitFinal(){if(finishDraft!=null)main.removeCallbacks(finishDraft);finishDraft=()->{if(!closed&&!draft.isEmpty())submitDraft();};main.postDelayed(finishDraft,800);}
  void submitDraft(){if(draft.isEmpty()){listener.status("Chưa có câu để tìm. Hãy nói tên bài hoặc kênh.");return;}String value=draft;cancel();listener.result(value,false);}
  private void stopInput(){running=false;CarAudioRecord old=record;record=null;ParcelFileDescriptor sink=output;output=null;if(sink!=null)try{sink.close();}catch(IOException ignored){}if(old!=null){Thread cleanup=new Thread(()->{try{old.stop();}catch(Exception ignored){}try{old.release();}catch(Exception ignored){}},"QuangCarMicCleanup");cleanup.setDaemon(true);cleanup.start();}}
 

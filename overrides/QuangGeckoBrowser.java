@@ -40,6 +40,8 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private String carTitle="";
     private String pendingTubeId;
     private long pendingTubePosition;
+    private final Map<GeckoSession,org.mozilla.geckoview.MediaSession> players=new IdentityHashMap<>();
+    private void pauseTab(GeckoSession tab){org.mozilla.geckoview.MediaSession media=players.get(tab);if(media!=null)media.pause();WebExtension.Port port=controls.get(tab);if(port!=null)try{port.postMessage(new JSONObject().put("op","pause-page"));}catch(JSONException ignored){}}
     private final Map<GeckoSession,Boolean> canBack=new IdentityHashMap<>();
     private GeckoSession session;
     private boolean pendingFullscreen;private boolean full, appPage, active=true, closed, ready;
@@ -111,7 +113,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
         GeckoSession next=new GeckoSession(new GeckoSessionSettings.Builder().usePrivateMode(privateMode).useTrackingProtection(true).suspendMediaWhenInactive(!carPlayback).fullAccessibilityTree(true).build());
         if(carPlayback)next.setMediaSessionDelegate(new org.mozilla.geckoview.MediaSession.Delegate(){
             public void onActivated(GeckoSession s,org.mozilla.geckoview.MediaSession m){}
-            public void onPlay(GeckoSession s,org.mozilla.geckoview.MediaSession m){if(s==session)QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"play");}
+            public void onPlay(GeckoSession s,org.mozilla.geckoview.MediaSession m){players.put(s,m);if(s==session)QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"play");else m.pause();}
             public void onPause(GeckoSession s,org.mozilla.geckoview.MediaSession m){QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"pause");}
             public void onStop(GeckoSession s,org.mozilla.geckoview.MediaSession m){QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"stop");}
             public void onDeactivated(GeckoSession s,org.mozilla.geckoview.MediaSession m){QuangCarMediaService.observe(getContext(),QuangGeckoBrowser.this,s,m,"deactivate");}
@@ -148,7 +150,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
         },"mayControl");
         next.open(runtime);tabs.add(next);switchTab(next);
     }
-    private void switchTab(GeckoSession next){if(session!=null)session.setActive(false);view.releaseSession();session=next;view.setSession(next);next.setActive(active);address.setText(urls.get(next));tabButton.setText(String.valueOf(tabs.size()));media.clear();}
+    private void switchTab(GeckoSession next){if(session!=null){pauseTab(session);session.setActive(false);}view.releaseSession();session=next;view.setSession(next);next.setActive(active);address.setText(urls.get(next));tabButton.setText(String.valueOf(tabs.size()));media.clear();}
     public static boolean http(String raw){if(raw==null)return false;try{Uri u=Uri.parse(raw);return ("https".equalsIgnoreCase(u.getScheme())||"http".equalsIgnoreCase(u.getScheme()))&&u.getHost()!=null&&u.getUserInfo()==null;}catch(RuntimeException e){return false;}}
     public void navigate(String raw){
         String target=raw==null?"":raw.trim();if(target.isEmpty()){home();return;}
@@ -156,7 +158,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
         if(!ready){pending=target;return;}if(!http(target))return;
         focused=new WeakReference<>(this);pageHome(false);media.clear();address.setText(target);address.clearFocus();
         InputMethodManager ime=(InputMethodManager)getContext().getSystemService(Context.INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(address.getWindowToken(),0);
-        session.setActive(active);session.loadUri(target);view.requestFocus();
+        pauseTab(session);session.setActive(active);session.loadUri(target);view.requestFocus();
     }
     private View homeView;
     private void pageHome(boolean home){showingHome=home;if(homeView!=null)homeView.setVisibility(home?VISIBLE:GONE);view.setVisibility(home?INVISIBLE:VISIBLE);}

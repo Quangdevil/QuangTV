@@ -37,6 +37,8 @@ object QuangYouTube {
     data class Choice(val title: String, val video: String, val audio: String?, val quality: String)
     private val worker = Executors.newSingleThreadExecutor()
     private val extractorWorker = Executors.newFixedThreadPool(2)
+    private val catalogWorker = Executors.newSingleThreadExecutor()
+    private val catalogCache=java.util.concurrent.ConcurrentHashMap<String,Pair<Long,List<Map<String,Any>>>>()
     private var extractorReady = false
     @Volatile private var extractorUa:String?=null
     private fun warmUp(c:Context){if(extractorUa==null)extractorUa=WebSettings.getDefaultUserAgent(c).replace("; wv", "").replace(" Version/4.0", "")}
@@ -151,7 +153,9 @@ object QuangYouTube {
     }catch(_:Exception){emptyList<String>()}
     fun catalog(c:Context, query:String, done:(List<Map<String,Any>>?,String?)->Unit) {
         warmUp(c)
-        extractorWorker.execute {
+        val key=query.trim().take(300);val cached=catalogCache[key]
+        if(cached!=null&&android.os.SystemClock.elapsedRealtime()-cached.first<120000){main.post{done(cached.second,null)};return}
+        catalogWorker.execute {
             try {
                 prepare(c)
                 val service=ServiceList.YouTube
@@ -163,6 +167,7 @@ object QuangYouTube {
                 val result=items.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>().take(40).map {
                     mapOf<String,Any>("url" to it.url,"title" to it.name,"thumbnail" to (it.thumbnails.firstOrNull()?.url ?: ""),"author" to it.uploaderName,"duration" to it.duration)
                 }
+                if(catalogCache.size>=12)catalogCache.clear();catalogCache[key]=Pair(android.os.SystemClock.elapsedRealtime(),result)
                 main.post{done(result,null)}
             }catch(_:Exception){main.post{done(null,"Chưa lấy được danh sách YouTube. Thử tìm kiếm hoặc tải lại.")}}
         }
@@ -181,6 +186,8 @@ object QuangYouTube {
             }catch(_:Exception){main.post{done(null,"Chưa lấy được nguồn phát. YouTube có thể yêu cầu xác minh hoặc nguồn cần cập nhật.")}}
         }
     }
+    private val audioPending=mutableMapOf<String,MutableList<(Map<String,Any>?,String?)->Unit>>()
+    private fun finishAudio(page:String,item:Map<String,Any>?,error:String?){val callbacks=synchronized(audioPending){audioPending.remove(page)?.toList() ?: emptyList()};main.post{callbacks.forEach{it(item,error)}}}
     private val audioCache=java.util.concurrent.ConcurrentHashMap<String,Pair<Long,Map<String,Any>>>()
     fun audioPlayback(c:Context, url:String, fresh:Boolean=false, done:(Map<String,Any>?,String?)->Unit) {
         warmUp(c)
@@ -188,12 +195,11 @@ object QuangYouTube {
         if(fresh)audioCache.remove(page)
         val cached=audioCache[page]
         if(cached!=null&&android.os.SystemClock.elapsedRealtime()-cached.first<300000){main.post{done(cached.second,null)};return}
+        synchronized(audioPending){val pending=audioPending[page];if(pending!=null){pending.add(done);return};audioPending[page]=mutableListOf(done)}
         extractorWorker.execute {
             try {
                 prepare(c)
-                var loaded:StreamInfo?=null;var failure:Exception?=null
-                repeat(2){if(loaded==null)try{loaded=StreamInfo.getInfo(ServiceList.YouTube,page)}catch(error:Exception){failure=error}}
-                val info=loaded ?: throw (failure ?: IllegalStateException("No stream information"))
+                val info=StreamInfo.getInfo(ServiceList.YouTube,page)
                 require(info.ageLimit==0)
                 val streams=info.audioStreams.filter{it.isUrl && it.deliveryMethod==DeliveryMethod.PROGRESSIVE_HTTP}
                 val media=streams.firstOrNull{it.format==NPFormat.M4A}?.content
@@ -203,10 +209,10 @@ object QuangYouTube {
                 val result=mapOf<String,Any>("url" to media,"title" to info.name,"page" to page)
                 if(audioCache.size>=8)audioCache.clear()
                 audioCache[page]=Pair(android.os.SystemClock.elapsedRealtime(),result)
-                main.post{done(result,null)}
+                finishAudio(page,result,null)
             }catch(error:Exception){
                 android.util.Log.w("QuangTube","Audio extraction failed: "+error.javaClass.simpleName)
-                main.post{done(null,"Chưa lấy được âm thanh YouTube. Thử chọn lại video hoặc kiểm tra mạng.")}
+                finishAudio(page,null,"Chưa lấy được âm thanh YouTube. Thử chọn lại video hoặc kiểm tra mạng.")
             }
         }
     }

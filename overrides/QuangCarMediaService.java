@@ -3,6 +3,9 @@ package app.tvviewer.player;
 import android.app.*;
 import android.content.*;
 import android.media.MediaMetadata;
+import android.media.AudioManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.browse.MediaBrowser;
 import android.media.session.*;
 import android.os.*;
@@ -32,6 +35,9 @@ public final class QuangCarMediaService extends MediaBrowserService {
     private long lastProgress;
     private long nativeRequest;
     private String lastNativeId;
+    private AudioFocusRequest webFocus;private boolean hasWebFocus,focusBlocked;
+    private void releaseWebFocus(){if(webFocus!=null)getSystemService(AudioManager.class).abandonAudioFocusRequest(webFocus);hasWebFocus=false;}
+    private boolean requestWebFocus(){if(hasWebFocus)return true;if(focusBlocked)return false;if(webFocus==null)webFocus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).setOnAudioFocusChangeListener(change->{if(change<0){hasWebFocus=false;focusBlocked=true;pauseCurrent();QuangAutoDiagnostics.record(this,"audio.focus.lost="+change,null);}},main).build();hasWebFocus=getSystemService(AudioManager.class).requestAudioFocus(webFocus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;if(!hasWebFocus){focusBlocked=true;pauseCurrent();}return hasWebFocus;}
     private static QuangGeckoBrowser tubeBrowser;
     private static String tubeId="",tubeTitle="QuangTube";
     private static double tubePosition;
@@ -47,7 +53,9 @@ public final class QuangCarMediaService extends MediaBrowserService {
         system.setActive(state!=null&&state.getState()!=PlaybackState.STATE_NONE&&state.getState()!=PlaybackState.STATE_STOPPED&&state.getState()!=PlaybackState.STATE_ERROR);
     }
     private void nativePlay(String id,Bundle extras){
-        final long request=++nativeRequest;
+        final long request=++nativeRequest;releaseWebFocus();
+        if(webMedia!=null)webMedia.pause();if(tubeBrowser!=null)controlTube("pause",tubePosition);
+        if(legacyController!=null)legacyController.getTransportControls().stop();
         withLegacy(()->legacy.getItem(id,new MediaBrowser.ItemCallback(){public void onItemLoaded(MediaBrowser.MediaItem item){
             if(request!=nativeRequest||item==null||!item.isPlayable())return;
             if(webMedia!=null)webMedia.pause();if(tubeBrowser!=null)controlTube("pause",tubePosition);
@@ -95,6 +103,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         Bundle extras=new Bundle();extras.putLong("positionMs",(long)(tubePosition*1000));
         instance.nativePlay("tube:"+tubeId,extras);
     }
+    public static boolean canRestoreVideo(QuangGeckoBrowser browser){return owns(browser)&&(webMode||tubeHandoff&&instance!=null&&instance.legacyController!=null&&instance.legacyController.getMetadata()!=null&&("tube:"+tubeId).equals(instance.legacyController.getMetadata().getString(MediaMetadata.METADATA_KEY_MEDIA_ID)));}
     public static void resumeParkedTube(QuangGeckoBrowser browser){
         if(instance==null||!tubeHandoff||tubeBrowser!=browser||instance.legacyController==null)return;
         MediaMetadata data=instance.legacyController.getMetadata();PlaybackState state=instance.legacyController.getPlaybackState();
@@ -118,6 +127,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
     public static void observe(Context context,QuangGeckoBrowser browser,GeckoSession session,
             org.mozilla.geckoview.MediaSession media,String event) {
         if("play".equals(event)) {
+            if(owner!=session&&webMedia!=null)webMedia.pause();
             if(owner!=session) {owner=session;ownerId++;ownerToken=UUID.randomUUID().toString();position=0;duration=0;}
             if(tubeHandoff)return;
             retained=browser;webMedia=media;if(instance!=null)instance.nativeSelected=false;webMode=true;playing=true;tubeStopped=false;webPositionTime=SystemClock.elapsedRealtime();if(tubeBrowser==browser){tubePlaying=true;QuangAutoAudioBridge.prepare(context,tubeId);}
@@ -130,7 +140,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
             if("pause".equals(event)||"stop".equals(event)||"deactivate".equals(event)){if(playing)position+=(long)(Math.max(0,SystemClock.elapsedRealtime()-webPositionTime)*speed);webPositionTime=SystemClock.elapsedRealtime();playing=false;if(tubeBrowser==browser){tubePlaying=false;if(!tubeHandoff)tubePosition=position/1000.0;}}
             if("stop".equals(event)||"deactivate".equals(event)) {position=0;}
         } else return;
-        if(instance!=null)instance.publish();
+        if(instance!=null){instance.publish();if("play".equals(event)){instance.focusBlocked=false;if(!instance.requestWebFocus())media.pause();}}
     }
     public static void title(QuangGeckoBrowser browser,String value){if(owns(browser)&&value!=null&&!value.isEmpty()){title=value;if(instance!=null)instance.publish();}}
     public static void metadata(GeckoSession session,org.mozilla.geckoview.MediaSession.Metadata data) {
@@ -184,6 +194,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
     }
     public static void toggle() {if(instance!=null){if(isPlaying())instance.pauseCurrent();else instance.playCurrent();}}
     public static void stopWeb() {
+        if(instance!=null)instance.releaseWebFocus();
         playing=false;
         org.mozilla.geckoview.MediaSession old=webMedia;
         QuangGeckoBrowser browser=retained;
@@ -291,7 +302,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
         withLegacy(()->{if(!done[0])legacy.getItem(id,new MediaBrowser.ItemCallback(){public void onItemLoaded(MediaBrowser.MediaItem item){finish.accept(item);}public void onError(String ignored){finish.accept(null);}});});}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&"stop".equals(intent.getAction()))stopCurrent();
-        publish();if(!playing&&!nativeLoading)stopSelf();return START_NOT_STICKY;
+        publish();if(webMode&&playing)requestWebFocus();if(!playing&&!nativeLoading)stopSelf();return START_NOT_STICKY;
     }
     private void publishState(){if(system==null||!webMode)return;system.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_STOP|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_PLAY_FROM_MEDIA_ID|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS).setState(!hasWeb()?PlaybackState.STATE_STOPPED:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,position,playing?speed:0,SystemClock.elapsedRealtime()).build());}
     private void publish(){
@@ -306,5 +317,5 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
     @Override public void dump(java.io.FileDescriptor fd,java.io.PrintWriter writer,String[] args){
         writer.println("QUANGTV_SHARED_PLAYER owner="+ownerToken+" playing="+playing+" position="+position+" duration="+duration+" retained="+(retained!=null&&retained.getParent()==null)+" web="+webMode);
     }
-    @Override public void onDestroy(){if(instance==this)instance=null;if(legacy!=null)legacy.disconnect();if(system!=null)system.release();super.onDestroy();}
+    @Override public void onDestroy(){releaseWebFocus();if(instance==this)instance=null;if(legacy!=null)legacy.disconnect();if(system!=null)system.release();super.onDestroy();}
 }
