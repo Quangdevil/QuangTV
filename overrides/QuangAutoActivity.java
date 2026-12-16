@@ -154,7 +154,7 @@ public final class QuangAutoActivity extends CarActivity {
   if(!restored)browser=new QuangGeckoBrowser(new android.view.ContextThemeWrapper(getApplicationContext(),android.R.style.Theme_Material_NoActionBar),url!=null,browserListener,true);
   else browser.attachCarListener(browserListener);
   content.addView(browser,0,new FrameLayout.LayoutParams(-1,-1));
-  if(!restored&&url!=null)browser.navigate(url);updateGate();
+  if(!restored&&url!=null){browser.navigate(url);if((MAY+"tube").equals(url))browser.musicHome();}updateGate();
  }
 
  private boolean showVideoItem(String id,String title){if(!allowed())return false;if(id.startsWith("tube:")){activeTask="QuangTube";libraryOpen=false;open(MAY+"tube");browser.openTube(id.substring(5),QuangAutoAudioBridge.resumePosition(this,id.substring(5)));return true;}if(id.startsWith("http://")||id.startsWith("https://")){activeTask="QuangTV";libraryOpen=false;open(MAY);browser.selectCarChannel(title);return true;}return false;}

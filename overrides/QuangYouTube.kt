@@ -159,11 +159,9 @@ object QuangYouTube {
             try {
                 prepare(c)
                 val service=ServiceList.YouTube
-                val items=if(query.isBlank())try {
-                    val kiosk=service.kioskList.defaultKioskExtractor ?: error("No kiosk")
-                    kiosk.fetchPage();kiosk.initialPage.items
-                }catch(_:Exception){val search=service.getSearchExtractor("Việt Nam");search.fetchPage();search.initialPage.items}
-                else {val search=service.getSearchExtractor(query.take(300));search.fetchPage();search.initialPage.items}
+                // The default music screen must not fall back to unrelated global videos.
+                val term=if(query.isBlank()) "nhạc Việt mới thịnh hành official music" else query.take(300)
+                val search=service.getSearchExtractor(term);search.fetchPage();val items=search.initialPage.items
                 val result=items.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>().take(40).map {
                     mapOf<String,Any>("url" to it.url,"title" to it.name,"thumbnail" to (it.thumbnails.firstOrNull()?.url ?: ""),"author" to it.uploaderName,"duration" to it.duration)
                 }

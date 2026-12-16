@@ -27,12 +27,14 @@ function tubeFrame(){
 }
 function tubeCommand(func,args=[]){const f=tubeFrame();if(f)f.frame.contentWindow.postMessage(JSON.stringify({event:'command',func,args,id:f.frame.id,channel:'widget'}),f.origin);}
 if(typeof location!=='undefined'&&location.pathname.startsWith('/tube')){
- let current='',seconds=0,state=-1;
+ let current='',seconds=0,state=-1,lastReportKey='',lastReportAt=0;
  const report=()=>{const f=tubeFrame();if(!f)return;if(current!==f.id){current=f.id;seconds=0;state=-1;}
  const active=state>=0?(state===1||state===3):document.getElementById('tube-watch')?.classList.contains('is-playing');
  if(state<0&&!active)return;
  if(resumeTube&&resumeTube.id===f.id&&state===1){const seek=resumeTube.position;resumeTube=null;tubeCommand('seekTo',[seek,true]);}
- port.postMessage({op:'tube',id:f.id,title:(document.getElementById('tube-title')?.textContent||'QuangTube').trim().slice(0,300),playing:!!active,position:seconds});};
+ const title=(document.getElementById('tube-title')?.textContent||'QuangTube').trim().slice(0,300),key=JSON.stringify([f.id,title,state,!!active]),now=Date.now();
+ if(key===lastReportKey&&now-lastReportAt<1000)return;lastReportKey=key;lastReportAt=now;
+ port.postMessage({op:'tube',id:f.id,title,playing:!!active,position:seconds});};
  window.addEventListener('message',event=>{const f=tubeFrame();if(!f||event.source!==f.frame.contentWindow||event.origin!==f.origin)return;
  let data;try{data=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}
  if(data?.event==='infoDelivery'){if(Number.isFinite(data.info?.currentTime))seconds=Math.max(0,data.info.currentTime);if(Number.isInteger(data.info?.playerState))state=data.info.playerState;}

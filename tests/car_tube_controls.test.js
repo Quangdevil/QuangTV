@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const sent=[],commands=[];let native,tick;const clickListeners=[];const click=event=>clickListeners.forEach(fn=>fn(event));const messageListeners=[];const listener=event=>messageListeners.forEach(fn=>fn(event));
+const sent=[],commands=[];let native,tick,clock=10000;const clickListeners=[];const click=event=>clickListeners.forEach(fn=>fn(event));const messageListeners=[];const listener=event=>messageListeners.forEach(fn=>fn(event));
 const frame={id:'tube-frame-1',src:'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?enablejsapi=1',contentWindow:{postMessage(raw,origin){commands.push([JSON.parse(raw),origin]);}}};
 const document={getElementById(id){if(id==='tube-title')return {textContent:'QA Tube'};if(id==='tube-watch')return {classList:{contains(){return true;}}};return null;},addEventListener(name,fn){if(name==='click')clickListeners.push(fn);},querySelector(){return frame;}};
-vm.runInNewContext(fs.readFileSync('overrides/may_gecko/content.js','utf8'),{document,location:{pathname:'/tube'},URL,MutationObserver:class{observe(){}},setInterval(fn){tick=fn;},window:{addEventListener(name,fn){messageListeners.push(fn);}},browser:{runtime:{connectNative(){return {postMessage(message){sent.push(message);},onMessage:{addListener(fn){native=fn;}}};}}}});
+vm.runInNewContext(fs.readFileSync('overrides/may_gecko/content.js','utf8'),{Date:{now:()=>clock},document,location:{pathname:'/tube'},URL,MutationObserver:class{observe(){}},setInterval(fn){tick=fn;},window:{addEventListener(name,fn){messageListeners.push(fn);}},browser:{runtime:{connectNative(){return {postMessage(message){sent.push(message);},onMessage:{addListener(fn){native=fn;}}};}}}});
 listener({source:{},origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:20}})});assert.equal(sent.filter(x=>x.position===20).length,0);
 listener({source:frame.contentWindow,origin:'https://evil.example',data:JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:20}})});assert.equal(sent.filter(x=>x.position===20).length,0);
 listener({source:frame.contentWindow,origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:20}})});assert.equal(sent.at(-1).id,'aqz-KE-bpKQ');assert.equal(sent.at(-1).position,20);assert.equal(sent.at(-1).playing,true);
@@ -39,3 +39,10 @@ commands.length=0;tick();assert.ok(commands.some(([c])=>c.func==='playVideo'),'s
 listener({source:frame.contentWindow,origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:1,currentTime:8}})});
 listener({source:frame.contentWindow,origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:2,currentTime:9}})});
 commands.length=0;tick();assert.equal(commands.some(([c])=>c.func==='playVideo'),false,'handoff must not restart a later user pause');
+
+const event=(state,time)=>({source:frame.contentWindow,origin:'https://www.youtube-nocookie.com',data:JSON.stringify({event:'infoDelivery',info:{playerState:state,currentTime:time}})});
+listener(event(1,10));const beforeFlood=sent.length;
+for(let i=0;i<1000;i++)listener(event(1,10+i/10000));
+assert.equal(sent.length,beforeFlood,'position flood must not flood the native bridge');
+clock+=1000;listener(event(1,11));assert.equal(sent.length,beforeFlood+1,'position refreshes after one second');
+listener(event(2,11));assert.equal(sent.at(-1).playing,false,'pause bypasses position throttle immediately');

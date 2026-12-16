@@ -31,7 +31,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
     private MediaController legacyController;
     private final ArrayList<Runnable> waiting=new ArrayList<>();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private boolean foreground, nativeLoading, nativeSelected;
+    private boolean foreground, nativeLoading, nativeSelected;private String noticeTitle="",publishedMetadata="",preloadedId="";
     private long lastProgress;
     private long nativeRequest;
     private String lastNativeId;
@@ -45,7 +45,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
     private static long webPositionTime;
     private boolean hasWeb(){return webMedia!=null||tubeBrowser!=null;}
     private void mirrorLegacy(){
-        if(webMode||system==null||legacyController==null)return;
+        if(webMode||system==null||legacyController==null)return;publishedMetadata="";
         PlaybackState state=legacyController.getPlaybackState();
         if(nativeLoading&&(state==null||state.getState()==PlaybackState.STATE_NONE||state.getState()==PlaybackState.STATE_STOPPED)){if(legacyController.getMetadata()!=null)system.setMetadata(legacyController.getMetadata());return;}
         system.setMetadata(legacyController.getMetadata());system.setQueue(legacyController.getQueue());
@@ -88,12 +88,13 @@ public final class QuangCarMediaService extends MediaBrowserService {
     }
     public static void tubeState(Context context,QuangGeckoBrowser browser,String id,String label,boolean active,double seconds){
         if(!id.matches("[A-Za-z0-9_-]{11}")||!Double.isFinite(seconds)||seconds<0||tubeStopped||(!webMode&&!active))return;
+        boolean wasActive=webMode&&playing&&retained==browser;boolean changed=!id.equals(tubeId);
         tubeBrowser=browser;tubeId=id;tubeTitle=label;tubePosition=seconds;tubePlaying=active;tubeTyped=true;
         QuangAutoAudioBridge.progress(context,id,label,(long)(seconds*1000));
-        if(active){QuangAutoAudioBridge.prepare(context,id);context.getSharedPreferences("quangtv_car_resume",0).edit().putString("id","tube:"+id).apply();}
+        if(active&&(changed||instance==null||!id.equals(instance.preloadedId))){if(instance!=null)instance.preloadedId=id;QuangAutoAudioBridge.prepare(context,id);context.getSharedPreferences("quangtv_car_resume",0).edit().putString("id","tube:"+id).apply();}
         if(tubeHandoff)return;
         retained=browser;webMode=true;playing=active;title=label;artist="QuangTube";position=(long)(seconds*1000);webPositionTime=SystemClock.elapsedRealtime();
-        if(active){try{context.getApplicationContext().startForegroundService(new Intent(context,QuangCarMediaService.class));}catch(RuntimeException error){QuangAutoDiagnostics.record(context,"tube.foreground.denied",error);}}
+        if(active&&(!wasActive||instance==null)){try{context.getApplicationContext().startForegroundService(new Intent(context,QuangCarMediaService.class));}catch(RuntimeException error){QuangAutoDiagnostics.record(context,"tube.foreground.denied",error);}}
         if(instance!=null)instance.publish();
     }
     public static void enterAudioOnly(QuangGeckoBrowser browser){
@@ -307,12 +308,13 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
     private void publishState(){if(system==null||!webMode)return;system.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_STOP|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_PLAY_FROM_MEDIA_ID|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS).setState(!hasWeb()?PlaybackState.STATE_STOPPED:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,position,playing?speed:0,SystemClock.elapsedRealtime()).build());}
     private void publish(){
         if(system==null)return;
-        if(webMode){system.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID,tubeBrowser!=null?"tube:"+tubeId:"gecko:"+ownerToken).putString(MediaMetadata.METADATA_KEY_TITLE,title).putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());system.setActive(hasWeb());publishState();}
+        if(webMode){String meta=String.valueOf(tubeBrowser!=null?"tube:"+tubeId:"gecko:"+ownerToken)+"|"+title+"|"+artist+"|"+duration;if(!meta.equals(publishedMetadata)){publishedMetadata=meta;system.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID,tubeBrowser!=null?"tube:"+tubeId:"gecko:"+ownerToken).putString(MediaMetadata.METADATA_KEY_TITLE,title).putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());}system.setActive(hasWeb());publishState();}
         if((webMode&&playing&&hasWeb())||nativeLoading){
+            String nextTitle=nativeLoading?"Đang tải âm thanh…":title;if(foreground&&nextTitle.equals(noticeTitle))return;noticeTitle=nextTitle;
             PendingIntent stop=PendingIntent.getService(this,0,new Intent(this,QuangCarMediaService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             Notification notice=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(nativeLoading?"Đang tải âm thanh…":title).setContentText("Mây · Điều khiển phát").setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true).setStyle(new Notification.MediaStyle().setMediaSession(system.getSessionToken())).addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"Dừng",stop).build()).build();
             startForeground(NOTICE,notice);foreground=true;
-        }else if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;stopSelf();}
+        }else if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;noticeTitle="";publishedMetadata="";stopSelf();}
     }
     @Override public void dump(java.io.FileDescriptor fd,java.io.PrintWriter writer,String[] args){
         writer.println("QUANGTV_SHARED_PLAYER owner="+ownerToken+" playing="+playing+" position="+position+" duration="+duration+" retained="+(retained!=null&&retained.getParent()==null)+" web="+webMode);

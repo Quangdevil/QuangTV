@@ -40,7 +40,8 @@ object QuangAutoAudioBridge {
         QuangYouTube.audioPlayback(context.applicationContext,"https://www.youtube.com/watch?v=$id") { item,error -> if(error==null)item?.get("title")?.toString()?.let{record(context,id,it)} }
     }
     @JvmStatic fun record(context:Context,id:String,title:String) { save(context,id,title,null) }
-    @JvmStatic fun progress(context:Context,id:String,title:String,positionMs:Long) { save(context,id,title,positionMs.coerceAtLeast(0)) }
+    private var savedProgressId="";private var savedProgressTitle="";private var savedProgressAt=0L
+    @JvmStatic @Synchronized fun progress(context:Context,id:String,title:String,positionMs:Long) { val now=android.os.SystemClock.elapsedRealtime();if(id==savedProgressId&&title==savedProgressTitle&&now-savedProgressAt<5000)return;savedProgressId=id;savedProgressTitle=title;savedProgressAt=now;save(context,id,title,positionMs.coerceAtLeast(0)) }
     @Synchronized private fun save(context:Context,id:String,title:String,positionMs:Long?) {
         if(!id.matches(Regex("[A-Za-z0-9_-]{11}")))return
         val prefs=context.applicationContext.getSharedPreferences("quangtube_history",0)
