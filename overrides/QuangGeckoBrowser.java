@@ -121,7 +121,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
             public void onPositionState(GeckoSession s,org.mozilla.geckoview.MediaSession m,org.mozilla.geckoview.MediaSession.PositionState data){QuangCarMediaService.position(s,data);}
         });
         if(carPlayback)next.setPermissionDelegate(new GeckoSession.PermissionDelegate(){
-            @Override public GeckoResult<Integer> onContentPermissionRequest(GeckoSession s,ContentPermission permission){String top=urls.get(s);boolean autoplay=permission.permission==PERMISSION_AUTOPLAY_AUDIBLE||permission.permission==PERMISSION_AUTOPLAY_INAUDIBLE;String host=permission.uri==null?null:Uri.parse(permission.uri).getHost();boolean trusted="may-viet-web-proxy.daquang.workers.dev".equals(host)||"www.youtube.com".equals(host)||"www.youtube-nocookie.com".equals(host);boolean allow=autoplay&&active&&s==session&&userPlaybackRequested&&top!=null&&"may-viet-web-proxy.daquang.workers.dev".equals(Uri.parse(top).getHost())&&trusted;return GeckoResult.fromValue(allow?ContentPermission.VALUE_ALLOW:ContentPermission.VALUE_DENY);}
+            @Override public GeckoResult<Integer> onContentPermissionRequest(GeckoSession s,ContentPermission permission){String top=urls.get(s);boolean autoplay=permission.permission==PERMISSION_AUTOPLAY_AUDIBLE||permission.permission==PERMISSION_AUTOPLAY_INAUDIBLE;String host=permission.uri==null?null:Uri.parse(permission.uri).getHost();boolean trusted="may-viet-web-proxy.daquang.workers.dev".equals(host)||"www.youtube.com".equals(host)||"www.youtube-nocookie.com".equals(host);boolean allow=autoplay&&active&&s==session&&userPlaybackRequested&&top!=null&&"may-viet-web-proxy.daquang.workers.dev".equals(Uri.parse(top).getHost())&&trusted;if(autoplay)QuangAutoDiagnostics.record(getContext(),"autoplay.allow="+allow+" requested="+userPlaybackRequested+" active="+active,null);return GeckoResult.fromValue(allow?ContentPermission.VALUE_ALLOW:ContentPermission.VALUE_DENY);}
         });
         next.setContentDelegate(new GeckoSession.ContentDelegate(){
             @Override public void onTitleChange(GeckoSession s,String title){titles.put(s,title);}
@@ -159,7 +159,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
         String target=raw==null?"":raw.trim();if(target.isEmpty()){home();return;}
         if(!http(target)){if(!target.contains(" ")&&target.contains(".")&&!target.contains("://"))target="https://"+target;else target="https://duckduckgo.com/?q="+Uri.encode(target);}
         if(!ready){pending=target;return;}if(!http(target))return;
-        userPlaybackRequested=false;focused=new WeakReference<>(this);pageHome(false);media.clear();address.setText(target);address.clearFocus();
+        if(pendingTubeId==null)userPlaybackRequested=false;focused=new WeakReference<>(this);pageHome(false);media.clear();address.setText(target);address.clearFocus();
         InputMethodManager ime=(InputMethodManager)getContext().getSystemService(Context.INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(address.getWindowToken(),0);
         pauseTab(session);session.setActive(active);session.loadUri(target);view.requestFocus();
     }
