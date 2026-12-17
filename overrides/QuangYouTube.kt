@@ -151,7 +151,32 @@ object QuangYouTube {
             }
         }finally{c.disconnect()}
     }catch(_:Exception){emptyList<String>()}
+    private val vietnameseMusic = listOf(
+        Triple("abPmZCZZrFA", "Đừng Làm Trái Tim Anh Đau", "Sơn Tùng M-TP"),
+        Triple("ukHK1GVyr0I", "Nấu Ăn Cho Em", "Đen ft. PiaLinh"),
+        Triple("ixdSsW5n2rI", "Bước Qua Nhau", "Vũ."),
+        Triple("GYrtRyPcDfk", "Hoa Nắng", "Mỹ Tâm"),
+        Triple("Q6ZNsHvspEg", "Gieo Quẻ", "Hoàng Thùy Linh & Đen"),
+        Triple("b1UtffzfG64", "Thuận Theo Ý Trời", "Bùi Anh Tuấn"),
+        Triple("FN7ALfpGxiI", "Nơi Này Có Anh", "Sơn Tùng M-TP"),
+        Triple("Ws-QlpSltr8", "Trốn Tìm", "Đen ft. MTV band"),
+        Triple("n6Pnzi6r9NU", "Bước Qua Mùa Cô Đơn", "Vũ."),
+        Triple("pYGNl0hqAbU", "Như Một Giấc Mơ", "Mỹ Tâm"),
+        Triple("T1xzr_iEy_I", "Duyên Âm", "Hoàng Thùy Linh"),
+        Triple("5kWI2_LXCh0", "Xin Em", "Bùi Anh Tuấn"),
+    ).map { (id, title, artist) ->
+        mapOf<String, Any>(
+            "url" to "https://www.youtube.com/watch?v=$id",
+            "title" to title,
+            "author" to artist,
+            "thumbnail" to "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+        )
+    }
     fun catalog(c:Context, query:String, done:(List<Map<String,Any>>?,String?)->Unit) {
+        if (query.isBlank()) {
+            main.post { done(vietnameseMusic, null) }
+            return
+        }
         warmUp(c)
         val key=query.trim().take(300);val cached=catalogCache[key]
         if(cached!=null&&android.os.SystemClock.elapsedRealtime()-cached.first<120000){main.post{done(cached.second,null)};return}
@@ -159,9 +184,7 @@ object QuangYouTube {
             try {
                 prepare(c)
                 val service=ServiceList.YouTube
-                // The default music screen must not fall back to unrelated global videos.
-                val term=if(query.isBlank()) "nhạc Việt mới thịnh hành official music" else query.take(300)
-                val search=service.getSearchExtractor(term);search.fetchPage();val items=search.initialPage.items
+                val search=service.getSearchExtractor(key);search.fetchPage();val items=search.initialPage.items
                 val result=items.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>().take(40).map {
                     mapOf<String,Any>("url" to it.url,"title" to it.name,"thumbnail" to (it.thumbnails.firstOrNull()?.url ?: ""),"author" to it.uploaderName,"duration" to it.duration)
                 }
@@ -197,7 +220,8 @@ object QuangYouTube {
         extractorWorker.execute {
             try {
                 prepare(c)
-                val info=StreamInfo.getInfo(ServiceList.YouTube,page)
+                val info=ServiceList.YouTube.getStreamExtractor(page)
+                info.fetchPage()
                 require(info.ageLimit==0)
                 val streams=info.audioStreams.filter{it.isUrl && it.deliveryMethod==DeliveryMethod.PROGRESSIVE_HTTP}
                 val media=streams.firstOrNull{it.format==NPFormat.M4A}?.content

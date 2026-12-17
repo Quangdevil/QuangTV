@@ -39,7 +39,7 @@ public final class QuangAutoActivity extends CarActivity {
  private final Handler handler=new Handler(Looper.getMainLooper());
  private String lastGate="";
  private boolean wasAllowed,restoreVideo;
- private boolean libraryOpen,destroyed,pendingTask;private String pendingTaskUrl;
+ private boolean libraryOpen=true,destroyed,pendingTask;private String pendingTaskUrl;
  private int libraryRequest;
  private String libraryParent="root";
  private final Runnable poll=new Runnable(){public void run(){if(sensors!=null)sensors.monitor.tick(SystemClock.uptimeMillis());updateNowPlaying();handler.postDelayed(this,1000);}};
@@ -89,8 +89,8 @@ public final class QuangAutoActivity extends CarActivity {
   heading.addView(microphone(()->startVoice(voiceScope())),new LinearLayout.LayoutParams(dp(116),dp(64)));
   videoButton=action("Xem video","Trở lại video khi AA cho phép",()->showCurrentVideo());heading.addView(videoButton,new LinearLayout.LayoutParams(dp(104),dp(48)));
   heading.addView(action("⌕","Tìm bài hát",()->startSearch()),new LinearLayout.LayoutParams(dp(52),dp(48)));audioPanel.addView(heading);gateStatus=label("Đang chờ AA…",13,0xff8ae4d1);audioPanel.addView(gateStatus,new LinearLayout.LayoutParams(-1,dp(28)));
-  blocked=label("Đang tải…",13,0xffa9adb7);blocked.setPadding(dp(12),dp(2),dp(12),dp(4));audioPanel.addView(blocked,new LinearLayout.LayoutParams(-1,dp(28)));
-  loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setIndeterminate(true);audioPanel.addView(loading,new LinearLayout.LayoutParams(-1,dp(3)));
+  blocked=label("Chọn QuangTube, TV, Radio hoặc Podcast",13,0xffa9adb7);blocked.setPadding(dp(12),dp(2),dp(12),dp(4));audioPanel.addView(blocked,new LinearLayout.LayoutParams(-1,dp(28)));
+  loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setIndeterminate(true);loading.setVisibility(View.INVISIBLE);audioPanel.addView(loading,new LinearLayout.LayoutParams(-1,dp(3)));
   audioList=new ListView(this);audioList.setDivider(null);audioList.setDrawSelectorOnTop(true);audioList.setSelector(new android.graphics.drawable.ColorDrawable(0x338ae4d1));audioList.setCacheColorHint(Color.TRANSPARENT);audioList.setPadding(0,dp(4),0,dp(4));audioList.setClipToPadding(false);audioPanel.addView(audioList,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout mini=new LinearLayout(this);mini.setGravity(Gravity.CENTER_VERTICAL);mini.setPadding(dp(12),dp(4),dp(4),dp(4));mini.setBackground(background(0xff24262c,16));
   TextView disc=label("♫",28,0xff8ae4d1);disc.setGravity(Gravity.CENTER);FrameLayout art=new FrameLayout(this);art.setBackground(background(0xff29323f,10));art.setClipToOutline(true);art.addView(disc,new FrameLayout.LayoutParams(-1,-1));nowArt=new ImageView(this);nowArt.setScaleType(ImageView.ScaleType.CENTER_CROP);art.addView(nowArt,new FrameLayout.LayoutParams(-1,-1));mini.addView(art,new LinearLayout.LayoutParams(dp(52),dp(52)));
@@ -121,7 +121,7 @@ public final class QuangAutoActivity extends CarActivity {
  }
  private void showAudioLibrary(String parent){
   libraryOpen=true;libraryParent=parent==null?"root":parent;final int request=++libraryRequest;
-  if(browser!=null)QuangCarMediaService.enterAudioOnly(browser);
+  if(browser!=null&&!allowed())QuangCarMediaService.enterAudioOnly(browser);
   libraryTitle.setText(groupTitle());java.util.List<android.media.browse.MediaBrowser.MediaItem> cached=libraryCache.get(libraryParent);if(cached!=null)displayAudioItems(cached);else{audioList.setAdapter(null);blocked.setText("Đang tải nội dung…");}loading.setVisibility(View.VISIBLE);updateGate();
   QuangCarMediaService.chooseChildren(this,parent,items->{if(!destroyed&&request==libraryRequest){if(!items.isEmpty())libraryCache.put(libraryParent,items);if(!items.isEmpty()||cached==null)displayAudioItems(items);else loading.setVisibility(View.INVISIBLE);}});
  }
@@ -144,7 +144,7 @@ public final class QuangAutoActivity extends CarActivity {
  private android.graphics.drawable.StateListDrawable buttonBackground(int color){android.graphics.drawable.StateListDrawable state=new android.graphics.drawable.StateListDrawable();state.addState(new int[]{android.R.attr.state_pressed},background(0xff465a58,16));state.addState(new int[]{android.R.attr.state_focused},background(0xff465a58,16));state.addState(new int[]{},background(color,16));return state;}
  private void styleButton(Button b){b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackground(buttonBackground(0xff252830));}
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
- private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackground(buttonBackground(0xff252830));b.setOnClickListener(v->{cancelVoice();pendingTask=false;restoreVideo=false;activeTask=title;for(int i=0;i<rail.getChildCount();i++){View child=rail.getChildAt(i);if(child instanceof Button)child.setBackground(buttonBackground(child==b?0xff38504b:0xff252830));}getCarUiController().getSearchController().hideSearchBox();getCarUiController().getStatusBarController().hideAppHeader();if(!allowed()){String group="QuangTV".equals(title)?"aa:tv":"QuangTube".equals(title)?"aa:tube":"Radio".equals(title)?"aa:radio":"Podcast".equals(title)?"aa:podcast":null;if(group!=null)showAudioLibrary(group);else{pendingTask=true;pendingTaskUrl=url;libraryOpen=true;updateGate();}}else{libraryOpen=false;open(url);}});rail.addView(b,new LinearLayout.LayoutParams(dp(108),dp(52)));}
+ private void task(String title,String url){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(0xff8ae4d1);b.setBackground(buttonBackground(0xff252830));b.setOnClickListener(v->{cancelVoice();pendingTask=false;restoreVideo=false;activeTask=title;for(int i=0;i<rail.getChildCount();i++){View child=rail.getChildAt(i);if(child instanceof Button)child.setBackground(buttonBackground(child==b?0xff38504b:0xff252830));}getCarUiController().getSearchController().hideSearchBox();getCarUiController().getStatusBarController().hideAppHeader();if("QuangTube".equals(title)){showAudioLibrary("aa:tube");return;}if(!allowed()){String group="QuangTV".equals(title)?"aa:tv":"QuangTube".equals(title)?"aa:tube":"Radio".equals(title)?"aa:radio":"Podcast".equals(title)?"aa:podcast":null;if(group!=null)showAudioLibrary(group);else{pendingTask=true;pendingTaskUrl=url;libraryOpen=true;updateGate();}}else{libraryOpen=false;open(url);}});rail.addView(b,new LinearLayout.LayoutParams(dp(108),dp(52)));}
  private boolean allowed(){return sensors!=null&&sensors.monitor.allowed();}
  private void open(String url){
   if(!allowed()){updateGate();return;}
@@ -154,10 +154,10 @@ public final class QuangAutoActivity extends CarActivity {
   if(!restored)browser=new QuangGeckoBrowser(new android.view.ContextThemeWrapper(getApplicationContext(),android.R.style.Theme_Material_NoActionBar),url!=null,browserListener,true);
   else browser.attachCarListener(browserListener);
   content.addView(browser,0,new FrameLayout.LayoutParams(-1,-1));
-  if(!restored&&url!=null){browser.navigate(url);if((MAY+"tube").equals(url))browser.musicHome();}updateGate();
+  if(!restored&&url!=null)browser.navigate(url);updateGate();
  }
 
- private boolean showVideoItem(String id,String title){if(!allowed())return false;if(id.startsWith("tube:")){activeTask="QuangTube";libraryOpen=false;open(MAY+"tube");browser.openTube(id.substring(5),QuangAutoAudioBridge.resumePosition(this,id.substring(5)));return true;}if(id.startsWith("http://")||id.startsWith("https://")){activeTask="QuangTV";libraryOpen=false;open(MAY);browser.selectCarChannel(title);return true;}return false;}
+ private boolean showVideoItem(String id,String title){if(!allowed())return false;if(id.startsWith("tube:")){activeTask="QuangTube";libraryOpen=false;if(browser==null||!browser.isTubePage())open(MAY+"tube");else updateGate();browser.openTube(id.substring(5),QuangAutoAudioBridge.resumePosition(this,id.substring(5)));return true;}if(id.startsWith("http://")||id.startsWith("https://")){activeTask="QuangTV";libraryOpen=false;open(MAY);browser.selectCarChannel(title);return true;}return false;}
  private void showCurrentVideo(){if(!allowed())return;if(browser!=null&&QuangCarMediaService.canRestoreVideo(browser)){libraryOpen=false;updateGate();return;}if("Trình duyệt".equals(activeTask)){libraryOpen=false;open(null);return;}if(showVideoItem(QuangCarMediaService.currentMediaId(),String.valueOf(QuangCarMediaService.currentTitle())))return;libraryOpen=false;open("QuangTube".equals(activeTask)?MAY+"tube":MAY);}
  private void updateGate(){
   if(blocked==null)return;
@@ -170,8 +170,8 @@ public final class QuangAutoActivity extends CarActivity {
   if(!libraryOpen)blocked.setText("waiting-for-status".equals(gate)||"connecting".equals(gate)?"Đang chờ trạng thái đỗ · Có thể chọn nội dung âm thanh":"Chọn một danh mục để nghe");
   updateNowPlaying();
   audioPanel.setVisibility(allow&&!libraryOpen?View.GONE:View.VISIBLE);
-  if(browser!=null){if(allow&&!libraryOpen)QuangCarMediaService.resumeParkedTube(browser);else QuangCarMediaService.enterAudioOnly(browser);browser.setActive(allow&&!libraryOpen);browser.setVisibility(allow&&!libraryOpen?View.VISIBLE:View.INVISIBLE);}
-  if(allow&&browser==null&&content!=null)open("QuangTube".equals(activeTask)?MAY+"tube":MAY);
+  if(browser!=null){if(allow&&!libraryOpen)QuangCarMediaService.resumeParkedTube(browser);else if(!allow)QuangCarMediaService.enterAudioOnly(browser);browser.setActive(allow&&!libraryOpen);browser.setVisibility(allow&&!libraryOpen?View.VISIBLE:View.INVISIBLE);}
+  if(allow&&!libraryOpen&&browser==null&&content!=null)open("QuangTube".equals(activeTask)?MAY+"tube":MAY);
  }
  @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
  @Override public void onStop(){cancelVoice();if(browser!=null){QuangCarMediaService.enterAudioOnly(browser);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
