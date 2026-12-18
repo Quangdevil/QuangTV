@@ -108,6 +108,17 @@ public final class QuangCarMediaService extends MediaBrowserService {
         if(active&&(!wasActive||instance==null)){try{context.getApplicationContext().startForegroundService(new Intent(context,QuangCarMediaService.class));}catch(RuntimeException error){QuangAutoDiagnostics.record(context,"tube.foreground.denied",error);}}
         if(instance!=null)instance.publish();
     }
+    public static void enterAudioOnly(QuangGeckoBrowser browser){
+        if(instance==null||tubeBrowser!=browser||!tubePlaying||tubeHandoff)return;
+        if(!tubeTyped)tubePosition=(position+(playing?Math.max(0,SystemClock.elapsedRealtime()-webPositionTime)*speed:0))/1000.0;
+        tubeHandoff=true;controlTube("pause",tubePosition);
+        Bundle extras=new Bundle();extras.putLong("positionMs",(long)(tubePosition*1000));
+        instance.nativePlay("tube:"+tubeId,extras);
+    }
+    public static boolean canKeepAudio(QuangGeckoBrowser browser) {
+        return webMode && owns(browser) && !tubeStopped && !tubeHandoff;
+    }
+
     public static boolean canRestoreVideo(QuangGeckoBrowser browser) {
         return owns(browser) && (webMode || tubeHandoff);
     }

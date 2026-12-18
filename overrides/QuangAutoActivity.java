@@ -211,7 +211,7 @@ public final class QuangAutoActivity extends CarActivity {
  private void showCurrentVideo(){if(!allowed())return;if(browser!=null&&QuangCarMediaService.canRestoreVideo(browser)){libraryOpen=false;updateGate();return;}if("Trình duyệt".equals(activeTask)){libraryOpen=false;open(null);return;}if(showVideoItem(QuangCarMediaService.currentMediaId(),String.valueOf(QuangCarMediaService.currentTitle())))return;libraryOpen=false;open("QuangTube".equals(activeTask)?MAY+"tube":MAY);}
  private void updateGate(){
   if(blocked==null)return;
-  boolean allow=allowed();if(!allow&&browser!=null)browser.exitFullscreen();if(allow&&pendingTask){pendingTask=false;libraryOpen=false;cancelVoice();open(pendingTaskUrl);return;}String gate=sensors==null?"connecting":sensors.monitor.reason();
+  boolean allow=allowed();if(!allow&&browser!=null){browser.setCarPresentation(false);browser.exitFullscreen();}if(allow&&pendingTask){pendingTask=false;libraryOpen=false;cancelVoice();open(pendingTaskUrl);return;}String gate=sensors==null?"connecting":sensors.monitor.reason();
   fullButton.setEnabled(allow);fullButton.setText(allow?"Toàn màn":"AA hạn chế hình");videoButton.setText("Trình duyệt".equals(activeTask)?"Mở Mây":"Xem video");videoButton.setVisibility(allow?View.VISIBLE:View.GONE);gateStatus.setText(allow?"AA cho phép video · Chạm Xem video để trở lại hình":"restricted".equals(gate)?("Trình duyệt".equals(activeTask)?"AA đang hạn chế trình duyệt · Chưa mở trang":"AA đang cấm video · Tiếp tục chọn nội dung âm thanh"):"Đang chờ trạng thái AA cho phép video");
   boolean beganMoving=wasAllowed&&!allow&&!"stopped".equals(gate);wasAllowed=allow;
   if(allow&&restoreVideo&&!searching&&voicePanel.getVisibility()!=View.VISIBLE){restoreVideo=false;showCurrentVideo();return;}
@@ -222,15 +222,14 @@ public final class QuangAutoActivity extends CarActivity {
   audioPanel.setVisibility(allow&&!libraryOpen?View.GONE:View.VISIBLE);
   if(browser!=null){
    boolean showVideo=allow&&!libraryOpen;
-   browser.setVisibility(showVideo?View.VISIBLE:View.INVISIBLE);
-   browser.setActive(showVideo);
+   browser.setCarPresentation(showVideo);
    // Keep the existing audio source through a driving-state transition.
    if(showVideo)QuangCarMediaService.resumeParkedTube(browser);
   }
   if(allow&&!libraryOpen&&browser==null&&content!=null)open("QuangTube".equals(activeTask)?MAY+"tube":MAY);
  }
  @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
- @Override public void onStop(){cancelVoice();if(browser!=null){browser.setActive(false);browser.setVisibility(View.INVISIBLE);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
+ @Override public void onStop(){cancelVoice();if(browser!=null){QuangCarMediaService.enterAudioOnly(browser);browser.setCarPresentation(false);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
  @Override public void onBackPressed(){if(voicePanel!=null&&voicePanel.getVisibility()==View.VISIBLE){cancelVoice();return;}if(libraryOpen){libraryBack();return;}if(browser!=null&&browser.back())return;super.onBackPressed();}
  @Override public void onDestroy(){destroyed=true;if(voice!=null)voice.close();resumeVoice=null;searching=false;suggestRequest++;libraryRequest++;handler.removeCallbacksAndMessages(null);if(sensors!=null)sensors.monitor.stop();if(browser!=null&&!browser.retainForAudio())browser.close();browser=null;browserListener=null;super.onDestroy();}
 }

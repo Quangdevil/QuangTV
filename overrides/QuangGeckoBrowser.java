@@ -44,7 +44,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private void pauseTab(GeckoSession tab){org.mozilla.geckoview.MediaSession media=players.get(tab);if(media!=null)media.pause();WebExtension.Port port=controls.get(tab);if(port!=null)try{port.postMessage(new JSONObject().put("op","pause-page"));}catch(JSONException ignored){}}
     private final Map<GeckoSession,Boolean> canBack=new IdentityHashMap<>();
     private GeckoSession session;
-    private boolean pendingFullscreen;private boolean full, appPage, active=true, closed, ready;
+    private boolean carAudioOnly, pendingFullscreen;private boolean full, appPage, active=true, closed, ready;
     private String pending;
 
     public QuangGeckoBrowser(Context context, boolean applicationPage, Listener listener) {
@@ -149,7 +149,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
             @Override public void onPageStop(GeckoSession s,boolean success){if(s==session)state.setText(success?"": "Trang chưa tải xong. Kiểm tra mạng hoặc tải lại.");}
         });
         if(installedExtension!=null)next.getWebExtensionController().setMessageDelegate(installedExtension,new WebExtension.MessageDelegate(){
-            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);try{port.postMessage(new JSONObject().put("op","car-controls").put("enabled",carPlayback));}catch(JSONException ignored){}if(next==session){sendFullscreen();sendPendingTube();}if(next==session&&pendingCarChannel!=null)sendCarChannel();port.setDelegate(new WebExtension.PortDelegate(){@Override public void onPortMessage(Object raw,WebExtension.Port source){if(carPlayback&&raw instanceof JSONObject){JSONObject value=(JSONObject)raw;if("voice-search".equals(value.optString("op"))&&listener!=null&&active&&next==session&&urls.get(next)!=null&&android.net.Uri.parse(urls.get(next)).getHost().equals("may-viet-web-proxy.daquang.workers.dev")&&android.net.Uri.parse(urls.get(next)).getPath().startsWith("/tube")){listener.voiceSearchRequested();}else if("tube".equals(value.optString("op"))&&next==session&&(active||QuangCarMediaService.owns(QuangGeckoBrowser.this))&&urls.get(next)!=null&&"may-viet-web-proxy.daquang.workers.dev".equals(Uri.parse(urls.get(next)).getHost())&&Uri.parse(urls.get(next)).getPath().startsWith("/tube")){QuangCarMediaService.tubeState(getContext(),QuangGeckoBrowser.this,value.optString("id"),value.optString("title","QuangTube"),value.optBoolean("playing"),value.optDouble("position",0),value.optDouble("duration",0));}else if("now".equals(value.optString("op"))){carTitle=value.optString("title").substring(0,Math.min(300,value.optString("title").length()));QuangCarMediaService.title(QuangGeckoBrowser.this,carTitle);}}}@Override public void onDisconnect(WebExtension.Port gone){if(controls.get(next)==gone)controls.remove(next);}});}
+            @Override public void onConnect(WebExtension.Port port){controls.put(next,port);try{port.postMessage(new JSONObject().put("op","car-controls").put("enabled",carPlayback));}catch(JSONException ignored){}if(next==session){sendFullscreen();sendPendingTube();}if(next==session&&pendingCarChannel!=null)sendCarChannel();port.setDelegate(new WebExtension.PortDelegate(){@Override public void onPortMessage(Object raw,WebExtension.Port source){if(carPlayback&&raw instanceof JSONObject){JSONObject value=(JSONObject)raw;if("voice-search".equals(value.optString("op"))&&listener!=null&&active&&next==session&&urls.get(next)!=null&&android.net.Uri.parse(urls.get(next)).getHost().equals("may-viet-web-proxy.daquang.workers.dev")&&android.net.Uri.parse(urls.get(next)).getPath().startsWith("/tube")){listener.voiceSearchRequested();}else if("tube".equals(value.optString("op"))&&next==session&&(active||(carAudioOnly&&QuangCarMediaService.canKeepAudio(QuangGeckoBrowser.this)))&&urls.get(next)!=null&&"may-viet-web-proxy.daquang.workers.dev".equals(Uri.parse(urls.get(next)).getHost())&&Uri.parse(urls.get(next)).getPath().startsWith("/tube")){QuangCarMediaService.tubeState(getContext(),QuangGeckoBrowser.this,value.optString("id"),value.optString("title","QuangTube"),value.optBoolean("playing"),value.optDouble("position",0),value.optDouble("duration",0));}else if("now".equals(value.optString("op"))){carTitle=value.optString("title").substring(0,Math.min(300,value.optString("title").length()));QuangCarMediaService.title(QuangGeckoBrowser.this,carTitle);}}}@Override public void onDisconnect(WebExtension.Port gone){if(controls.get(next)==gone)controls.remove(next);}});}
         },"mayControl");
         next.open(runtime);tabs.add(next);switchTab(next);
     }
@@ -190,7 +190,7 @@ public final class QuangGeckoBrowser extends LinearLayout {
     private void sendPendingTube(){WebExtension.Port port=controls.get(session);if(port==null||pendingTubeId==null)return;try{port.postMessage(new JSONObject().put("op","open-tube").put("id",pendingTubeId).put("position",pendingTubePosition/1000.0));pendingTubeId=null;}catch(JSONException ignored){}}
     public void controlTube(String action,double seconds){WebExtension.Port port=controls.get(session);if(port!=null)try{port.postMessage(new JSONObject().put("op","tube-control").put("action",action).put("position",Math.max(0,seconds)));}catch(JSONException ignored){}}
     public String carTitle(){return carTitle;}
-    public boolean isCarActive(){return active;}
+    public boolean isCarActive(){return active||carAudioOnly;}
     public void cancelCarSelection(){pendingCarChannel=null;WebExtension.Port port=controls.get(session);if(port!=null)try{port.postMessage(new JSONObject().put("op","cancel-channel"));}catch(JSONException ignored){}}
     public void attachCarListener(Listener value){listener=value;}
     public boolean retainForAudio(){
@@ -207,7 +207,23 @@ public final class QuangGeckoBrowser extends LinearLayout {
         else sendCarChannel();
     }
     private void sendCarChannel(){WebExtension.Port port=controls.get(session);if(port==null||pendingCarChannel==null)return;try{port.postMessage(new JSONObject().put("op","channel").put("title",pendingCarChannel));pendingCarChannel=null;}catch(JSONException ignored){}}
-    public void setActive(boolean value){active=value;if(session!=null)session.setActive(value&&!showingHome);}
+    public void setActive(boolean value){active=value;carAudioOnly=false;if(session!=null)session.setActive(value&&!showingHome);}
+    public void setCarPresentation(boolean showVideo) {
+        boolean keepAudio = !showVideo && QuangCarMediaService.canKeepAudio(this);
+        // TextureView must stay attached and visible to preserve its decoder. Hide
+        // the composited pixels and remove focus and accessibility before doing so.
+        setAlpha(showVideo ? 1f : 0f);
+        setVisibility(showVideo || keepAudio ? VISIBLE : INVISIBLE);
+        setDescendantFocusability(showVideo ? FOCUS_BEFORE_DESCENDANTS : FOCUS_BLOCK_DESCENDANTS);
+        setImportantForAccessibility(showVideo ? IMPORTANT_FOR_ACCESSIBILITY_AUTO : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (!showVideo) clearFocus();
+        active = showVideo;
+        carAudioOnly = keepAudio;
+        if (session != null) session.setActive((showVideo || keepAudio) && !showingHome);
+    }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        return (!carPlayback || active) && super.dispatchTouchEvent(event);
+    }
     public void enterFullscreen(){if(!ready)pendingFullscreen=true;setFull(true);}
     public void exitFullscreen(){if(!full&&!pendingFullscreen)return;pendingFullscreen=false;if(session!=null)session.exitFullScreen();setFull(false);}
     private void sendFullscreen(){WebExtension.Port port=controls.get(session);if(carPlayback&&port!=null)try{port.postMessage(new JSONObject().put("op","car-fullscreen").put("enabled",full));}catch(JSONException ignored){}}
