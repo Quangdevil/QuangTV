@@ -22,7 +22,8 @@ public final class QuangAutoActivity extends CarActivity {
  private String artworkId="";
  private LinearLayout seekControls;
  private SeekBar seekBar;
- private TextView seekTime;
+ private TextView seekTime, seekTarget;
+ private Button transportPlay;
  private boolean seeking,fullscreen;
  private Button playButton,videoButton;private TextView gateStatus;
  private ProgressBar loading;
@@ -43,7 +44,7 @@ public final class QuangAutoActivity extends CarActivity {
  private final Handler handler=new Handler(Looper.getMainLooper());
  private String lastGate="";
  private final java.util.Map<String,String> diagnostics=new java.util.HashMap<>();
- private boolean wasAllowed,restoreVideo;
+ private boolean wasAllowed,restoreVideo,firstResume=true;
  private boolean libraryOpen=true,destroyed,pendingTask;private String pendingTaskUrl;
  private int libraryRequest;
  private String libraryParent="root";
@@ -108,16 +109,31 @@ public final class QuangAutoActivity extends CarActivity {
  }
  private void createSeekControls() {
   seekControls=new LinearLayout(this);
-  seekControls.setGravity(Gravity.CENTER_VERTICAL);
-  seekControls.addView(action("−15 s","Lùi 15 giây",()->QuangCarMediaService.seekBy(-15000)),new LinearLayout.LayoutParams(dp(86),dp(52)));
+  seekControls.setOrientation(LinearLayout.VERTICAL);
+  seekControls.setBackgroundColor(0xff101b24);
+  LinearLayout timeline=new LinearLayout(this);
+  timeline.setGravity(Gravity.CENTER_VERTICAL);
+  seekTime=label("",16,Color.WHITE);
+  seekTime.setGravity(Gravity.CENTER);
+  timeline.addView(seekTime,new LinearLayout.LayoutParams(dp(106),dp(44)));
   seekBar=new SeekBar(this);
   seekBar.setMax(1000);
   seekBar.setContentDescription("Vị trí phát");
-  seekControls.addView(seekBar,new LinearLayout.LayoutParams(0,dp(52),1));
-  seekTime=label("",14,Color.WHITE);
-  seekTime.setGravity(Gravity.CENTER);
-  seekControls.addView(seekTime,new LinearLayout.LayoutParams(dp(126),dp(52)));
-  seekControls.addView(action("+15 s","Tiến 15 giây",()->QuangCarMediaService.seekBy(15000)),new LinearLayout.LayoutParams(dp(86),dp(52)));
+  timeline.addView(seekBar,new LinearLayout.LayoutParams(0,dp(44),1));
+  seekTarget=label("",16,0xff8ae4d1);
+  seekTarget.setGravity(Gravity.CENTER);
+  seekTarget.setVisibility(View.GONE);
+  timeline.addView(seekTarget,new LinearLayout.LayoutParams(dp(112),dp(44)));
+  seekControls.addView(timeline,new LinearLayout.LayoutParams(-1,dp(44)));
+
+  LinearLayout transport=new LinearLayout(this);
+  transport.addView(action("|‹","Bài trước",()->QuangCarMediaService.skip(-1)),new LinearLayout.LayoutParams(0,dp(48),1));
+  transport.addView(action("−15 s","Lùi 15 giây",()->QuangCarMediaService.seekBy(-15000)),new LinearLayout.LayoutParams(0,dp(48),1));
+  transportPlay=action("▶","Phát hoặc tạm dừng",()->QuangCarMediaService.toggle());
+  transport.addView(transportPlay,new LinearLayout.LayoutParams(0,dp(48),1));
+  transport.addView(action("+15 s","Tiến 15 giây",()->QuangCarMediaService.seekBy(15000)),new LinearLayout.LayoutParams(0,dp(48),1));
+  transport.addView(action("›|","Bài tiếp theo",()->QuangCarMediaService.skip(1)),new LinearLayout.LayoutParams(0,dp(48),1));
+  seekControls.addView(transport,new LinearLayout.LayoutParams(-1,dp(48)));
   seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
    private String track="";
    public void onStartTrackingTouch(SeekBar bar){seeking=true;track=QuangCarMediaService.currentMediaId();}
@@ -125,16 +141,18 @@ public final class QuangAutoActivity extends CarActivity {
     if(!user)return;
     long total=QuangCarMediaService.seekDuration();
     long destination=total*value/1000;
-    seekTime.setText(formatTime(destination)+" / "+formatTime(total));
+    seekTarget.setText("Tới "+formatTime(destination));
+    seekTarget.setVisibility(seeking?View.VISIBLE:View.GONE);
     if(!seeking)QuangCarMediaService.seekTo(destination);
    }
    public void onStopTrackingTouch(SeekBar bar){
     seeking=false;
+    seekTarget.setVisibility(View.GONE);
     if(track.equals(QuangCarMediaService.currentMediaId()))QuangCarMediaService.seekTo(QuangCarMediaService.seekDuration()*bar.getProgress()/1000);
     refreshSeekControls();
    }
   });
-  root.addView(seekControls,new LinearLayout.LayoutParams(-1,dp(54)));
+  root.addView(seekControls,new LinearLayout.LayoutParams(-1,dp(92)));
   seekControls.setVisibility(View.GONE);
  }
  private static String formatTime(long ms) {
@@ -145,9 +163,10 @@ public final class QuangAutoActivity extends CarActivity {
   if(seekControls==null)return;
   long total=QuangCarMediaService.seekDuration();
   seekControls.setVisibility(!fullscreen&&total>0?View.VISIBLE:View.GONE);
-  if(total<=0||seeking||fullscreen)return;
+  if(total<=0||fullscreen)return;
+  transportPlay.setText(QuangCarMediaService.isPlaying()?"Ⅱ":"▶");
   long position=QuangCarMediaService.seekPosition();
-  seekBar.setProgress((int)(position*1000/total));
+  if(!seeking)seekBar.setProgress((int)(position*1000/total));
   String time=formatTime(position)+" / "+formatTime(total);
   if(!time.contentEquals(seekTime.getText()))seekTime.setText(time);
  }
@@ -199,7 +218,8 @@ public final class QuangAutoActivity extends CarActivity {
  private void open(String url){
   if(!allowed()){updateGate();return;}
   if(browser!=null){browser.close();content.removeView(browser);browser=null;}
-  if(MAY.equals(url))browser=QuangCarMediaService.takeRetained();
+  QuangGeckoBrowser retained=QuangCarMediaService.takeRetained();
+  if(retained!=null&&((MAY+"tube").equals(url)?retained.isTubePage():MAY.equals(url)&&!retained.isTubePage()))browser=retained;
   boolean restored=browser!=null;
   if(!restored)browser=new QuangGeckoBrowser(new android.view.ContextThemeWrapper(getApplicationContext(),android.R.style.Theme_Material_NoActionBar),url!=null,browserListener,true);
   else browser.attachCarListener(browserListener);
@@ -208,7 +228,17 @@ public final class QuangAutoActivity extends CarActivity {
  }
 
  private boolean showVideoItem(String id,String title){if(!allowed())return false;if(id.startsWith("tube:")){activeTask="QuangTube";libraryOpen=false;if(browser==null||!browser.isTubePage())open(MAY+"tube");else updateGate();browser.openTube(id.substring(5),QuangAutoAudioBridge.resumePosition(this,id.substring(5)));return true;}if(id.startsWith("http://")||id.startsWith("https://")){activeTask="QuangTV";libraryOpen=false;open(MAY);browser.selectCarChannel(title);return true;}return false;}
- private void showCurrentVideo(){if(!allowed())return;if(browser!=null&&QuangCarMediaService.canRestoreVideo(browser)){libraryOpen=false;updateGate();return;}if("Trình duyệt".equals(activeTask)){libraryOpen=false;open(null);return;}if(showVideoItem(QuangCarMediaService.currentMediaId(),String.valueOf(QuangCarMediaService.currentTitle())))return;libraryOpen=false;open("QuangTube".equals(activeTask)?MAY+"tube":MAY);}
+ private static boolean currentHasVideo(){
+  String id=QuangCarMediaService.currentMediaId();
+  return id.startsWith("tube:")||id.startsWith("http://")||id.startsWith("https://");
+ }
+ private void showCurrentVideo(){if(!allowed())return;
+  if(browser==null){
+   QuangGeckoBrowser retained=QuangCarMediaService.takeRetained();
+   if(retained!=null&&retained.isTubePage()&&QuangCarMediaService.canRestoreVideo(retained)){
+    activeTask="QuangTube";libraryOpen=false;open(MAY+"tube");return;
+   }
+  }if(browser!=null&&QuangCarMediaService.canRestoreVideo(browser)){libraryOpen=false;updateGate();return;}if("Trình duyệt".equals(activeTask)){libraryOpen=false;open(null);return;}if(showVideoItem(QuangCarMediaService.currentMediaId(),String.valueOf(QuangCarMediaService.currentTitle())))return;libraryOpen=false;open("QuangTube".equals(activeTask)?MAY+"tube":MAY);}
  private void updateGate(){
   if(blocked==null)return;
   boolean allow=allowed();if(!allow&&browser!=null){browser.setCarPresentation(false);browser.exitFullscreen();}if(allow&&pendingTask){pendingTask=false;libraryOpen=false;cancelVoice();open(pendingTaskUrl);return;}String gate=sensors==null?"connecting":sensors.monitor.reason();
@@ -228,8 +258,8 @@ public final class QuangAutoActivity extends CarActivity {
   }
   if(allow&&!libraryOpen&&browser==null&&content!=null)open("QuangTube".equals(activeTask)?MAY+"tube":MAY);
  }
- @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
- @Override public void onStop(){cancelVoice();if(browser!=null){QuangCarMediaService.enterAudioOnly(browser);browser.setCarPresentation(false);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
+ @Override public void onResume(){super.onResume();if(firstResume){firstResume=false;restoreVideo=currentHasVideo()&&QuangCarMediaService.isPlaying();}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
+ @Override public void onStop(){cancelVoice();if(browser!=null){if(!libraryOpen&&currentHasVideo()&&QuangCarMediaService.isPlaying()){restoreVideo=true;libraryOpen=true;}QuangCarMediaService.enterAudioOnly(browser);browser.setCarPresentation(false);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
  @Override public void onBackPressed(){if(voicePanel!=null&&voicePanel.getVisibility()==View.VISIBLE){cancelVoice();return;}if(libraryOpen){libraryBack();return;}if(browser!=null&&browser.back())return;super.onBackPressed();}
  @Override public void onDestroy(){destroyed=true;if(voice!=null)voice.close();resumeVoice=null;searching=false;suggestRequest++;libraryRequest++;handler.removeCallbacksAndMessages(null);if(sensors!=null)sensors.monitor.stop();if(browser!=null&&!browser.retainForAudio())browser.close();browser=null;browserListener=null;super.onDestroy();}
 }
