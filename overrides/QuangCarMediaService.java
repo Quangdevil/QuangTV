@@ -54,6 +54,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
     }
     private void nativePlay(String id,Bundle extras){
         final long request=++nativeRequest;releaseWebFocus();
+        if (!("tube:" + tubeId).equals(id)) tubeHandoff = false;
         if(webMedia!=null)webMedia.pause();if(tubeBrowser!=null)controlTube("pause",tubePosition);
         if(legacyController!=null)legacyController.getTransportControls().stop();
         withLegacy(()->legacy.getItem(id,new MediaBrowser.ItemCallback(){public void onItemLoaded(MediaBrowser.MediaItem item){
@@ -105,15 +106,40 @@ public final class QuangCarMediaService extends MediaBrowserService {
         Bundle extras=new Bundle();extras.putLong("positionMs",(long)(tubePosition*1000));
         instance.nativePlay("tube:"+tubeId,extras);
     }
-    public static boolean canRestoreVideo(QuangGeckoBrowser browser){return owns(browser)&&(webMode||tubeHandoff&&instance!=null&&instance.legacyController!=null&&instance.legacyController.getMetadata()!=null&&("tube:"+tubeId).equals(instance.legacyController.getMetadata().getString(MediaMetadata.METADATA_KEY_MEDIA_ID)));}
-    public static void resumeParkedTube(QuangGeckoBrowser browser){
-        if(instance==null||!tubeHandoff||tubeBrowser!=browser||instance.legacyController==null)return;
-        MediaMetadata data=instance.legacyController.getMetadata();PlaybackState state=instance.legacyController.getPlaybackState();
-        if(data==null||!java.util.Objects.equals(data.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),"tube:"+tubeId)||state==null||state.getState()==PlaybackState.STATE_BUFFERING)return;
-        boolean resume=state.getState()==PlaybackState.STATE_PLAYING;
-        long pos=state.getPosition();if(resume)pos+=(long)((SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed());
-        tubePosition=Math.max(0,pos)/1000.0;tubeHandoff=false;instance.nativeSelected=false;webMode=true;playing=resume;
-        instance.legacyController.getTransportControls().stop();controlTube(resume?"play":"seek",tubePosition);instance.publish();
+    public static boolean canRestoreVideo(QuangGeckoBrowser browser) {
+        return owns(browser) && (webMode || tubeHandoff);
+    }
+
+    public static void resumeParkedTube(QuangGeckoBrowser browser) {
+        QuangCarMediaService service = instance;
+        if (service == null || !tubeHandoff || tubeBrowser != browser) return;
+        MediaController controller = service.legacyController;
+        MediaMetadata item = controller == null ? null : controller.getMetadata();
+        PlaybackState state = controller == null || item == null
+                || !("tube:" + tubeId).equals(item.getString(MediaMetadata.METADATA_KEY_MEDIA_ID))
+                ? null : controller.getPlaybackState();
+        boolean resume = state == null || state.getState() != PlaybackState.STATE_PAUSED;
+        if (state != null && (state.getState() == PlaybackState.STATE_PLAYING
+                || state.getState() == PlaybackState.STATE_PAUSED)) {
+            long current = state.getPosition();
+            if (state.getState() == PlaybackState.STATE_PLAYING) {
+                current += (long)(Math.max(0, SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime())
+                        * state.getPlaybackSpeed());
+            }
+            tubePosition = Math.max(0, current) / 1000.0;
+        }
+        resume &= service.getSystemService(AudioManager.class).getMode() == AudioManager.MODE_NORMAL;
+        service.nativeRequest++;
+        service.nativeLoading = false;
+        service.nativeSelected = false;
+        tubeHandoff = false;
+        webMode = true;
+        playing = resume;
+        position = (long)(tubePosition * 1000);
+        webPositionTime = SystemClock.elapsedRealtime();
+        if (controller != null) controller.getTransportControls().stop();
+        controlTube(resume ? "play" : "seek", tubePosition);
+        service.publish();
     }
     public static long seekDuration() {
         if (webMode) return webMedia != null || tubeBrowser != null ? Math.max(0, duration) : 0;
