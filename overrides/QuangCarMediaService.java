@@ -58,7 +58,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
         PlaybackState state=legacyController.getPlaybackState();
         if(nativeLoading&&(state==null||state.getState()==PlaybackState.STATE_NONE||state.getState()==PlaybackState.STATE_STOPPED)){if(legacyController.getMetadata()!=null)system.setMetadata(legacyController.getMetadata());return;}
         system.setMetadata(legacyController.getMetadata());system.setQueue(legacyController.getQueue());
-        system.setPlaybackState(state==null?new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH).setState(PlaybackState.STATE_NONE,0,0).build():withSeekButtons(new PlaybackState.Builder(state).setActions((seekDuration()>0?state.getActions()&~PlaybackState.ACTION_STOP:state.getActions())|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH|(seekDuration()>0?PlaybackState.ACTION_FAST_FORWARD|PlaybackState.ACTION_REWIND:0))).build());
+        system.setPlaybackState(state==null?new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH).setState(PlaybackState.STATE_NONE,0,0).build():withSeekButtons(new PlaybackState.Builder(state).setActions(state.getActions()|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH|(seekDuration()>0?PlaybackState.ACTION_FAST_FORWARD|PlaybackState.ACTION_REWIND:0))).build());
         system.setActive(state!=null&&state.getState()!=PlaybackState.STATE_NONE&&state.getState()!=PlaybackState.STATE_STOPPED&&state.getState()!=PlaybackState.STATE_ERROR);
     }
     private void nativePlay(String id,Bundle extras){
@@ -352,13 +352,16 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
         if(service.system!=null){service.system.setActive(false);service.system.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED,0,0).build());}
         service.stopForeground(STOP_FOREGROUND_REMOVE);service.foreground=false;service.stopSelf();
     }
-    public static void skip(int direction){if(instance!=null)instance.skipCurrent(direction);}
+    public static void skip(int direction, java.util.function.Predicate<MediaBrowser.MediaItem> playVideo) {
+        if (instance != null) instance.skipCurrent(direction, playVideo);
+    }
     private static String channelName(String value){return String.valueOf(value).replaceAll("\\([^)]*\\)|\\[[^]]*\\]","").replaceAll("(?i)\\b(HD|SD|FHD|4K)\\b","").replaceAll("[^\\p{L}\\p{N}]","").toLowerCase(java.util.Locale.ROOT);}
-    private void skipCurrent(int direction){
+    private void skipCurrent(int direction){ skipCurrent(direction, item -> false); }
+    private void skipCurrent(int direction, java.util.function.Predicate<MediaBrowser.MediaItem> playVideo){
         if(!webMode&&legacyController!=null&&legacyController.getQueue()!=null&&legacyController.getQueue().size()>1){if(direction>0)legacyController.getTransportControls().skipToNext();else legacyController.getTransportControls().skipToPrevious();return;}
         String group=(tubeBrowser!=null&&webMode)||(lastNativeId!=null&&lastNativeId.startsWith("tube:"))?"aa:tube":"aa:tv";
         final long request=++nativeRequest;
-        chooseChildren(this,group,items->{if(instance!=QuangCarMediaService.this||request!=nativeRequest)return;ArrayList<MediaBrowser.MediaItem> rows=new ArrayList<>();for(MediaBrowser.MediaItem row:items)if(row.isPlayable())rows.add(row);if(rows.isEmpty())return;int index=-1;for(int i=0;i<rows.size();i++)if(rows.get(i).getMediaId().equals(webMode&&tubeBrowser!=null?"tube:"+tubeId:lastNativeId)||channelName(String.valueOf(rows.get(i).getDescription().getTitle())).equals(channelName(currentTitle())))index=i;if(index<0&&direction<0)index=0;nativePlay(rows.get((index+direction+rows.size())%rows.size()).getMediaId(),null);});
+        chooseChildren(this,group,items->{if(instance!=QuangCarMediaService.this||request!=nativeRequest)return;ArrayList<MediaBrowser.MediaItem> rows=new ArrayList<>();for(MediaBrowser.MediaItem row:items)if(row.isPlayable())rows.add(row);if(rows.isEmpty())return;int index=-1;for(int i=0;i<rows.size();i++)if(rows.get(i).getMediaId().equals(webMode&&tubeBrowser!=null?"tube:"+tubeId:lastNativeId)||channelName(String.valueOf(rows.get(i).getDescription().getTitle())).equals(channelName(currentTitle())))index=i;if(index<0&&direction<0)index=0;MediaBrowser.MediaItem item=rows.get((index+direction+rows.size())%rows.size());if(!playVideo.test(item))nativePlay(item.getMediaId(),null);});
     }
     private void searchItems(String query,java.util.function.Consumer<List<MediaBrowser.MediaItem>> ready){searchItems(query,null,ready);}
     private void searchItems(String query,Bundle options,java.util.function.Consumer<List<MediaBrowser.MediaItem>> ready){
@@ -400,7 +403,7 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
         if(intent!=null&&"stop".equals(intent.getAction()))stopCurrent();
         publish();if(webMode&&playing)requestWebFocus();if(!playing&&!nativeLoading)stopSelf();return START_NOT_STICKY;
     }
-    private void publishState(){if(system==null||!webMode)return;system.setPlaybackState(withSeekButtons(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|(seekDuration()>0?PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_FAST_FORWARD|PlaybackState.ACTION_REWIND:PlaybackState.ACTION_STOP)|PlaybackState.ACTION_PLAY_FROM_MEDIA_ID|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS).setState(!hasWeb()?PlaybackState.STATE_STOPPED:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,position,playing?speed:0,SystemClock.elapsedRealtime())).build());}
+    private void publishState(){if(system==null||!webMode)return;system.setPlaybackState(withSeekButtons(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_STOP|(seekDuration()>0?PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_FAST_FORWARD|PlaybackState.ACTION_REWIND:0)|PlaybackState.ACTION_PLAY_FROM_MEDIA_ID|PlaybackState.ACTION_PLAY_FROM_SEARCH|PlaybackState.ACTION_PREPARE_FROM_SEARCH|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS).setState(!hasWeb()?PlaybackState.STATE_STOPPED:playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,position,playing?speed:0,SystemClock.elapsedRealtime())).build());}
     private void publish(){
         if(system==null)return;
         if(webMode){String meta=String.valueOf(tubeBrowser!=null?"tube:"+tubeId:"gecko:"+ownerToken)+"|"+title+"|"+artist+"|"+duration;if(!meta.equals(publishedMetadata)){publishedMetadata=meta;system.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID,tubeBrowser!=null?"tube:"+tubeId:"gecko:"+ownerToken).putString(MediaMetadata.METADATA_KEY_TITLE,title).putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());}system.setActive(hasWeb());publishState();}

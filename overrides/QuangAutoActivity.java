@@ -102,9 +102,9 @@ public final class QuangAutoActivity extends CarActivity {
   LinearLayout mini=new LinearLayout(this);mini.setGravity(Gravity.CENTER_VERTICAL);mini.setPadding(dp(12),dp(4),dp(4),dp(4));mini.setBackground(background(0xff24262c,16));
   TextView disc=label("♫",28,0xff8ae4d1);disc.setGravity(Gravity.CENTER);FrameLayout art=new FrameLayout(this);art.setBackground(background(0xff29323f,10));art.setClipToOutline(true);art.addView(disc,new FrameLayout.LayoutParams(-1,-1));nowArt=new ImageView(this);nowArt.setScaleType(ImageView.ScaleType.CENTER_CROP);art.addView(nowArt,new FrameLayout.LayoutParams(-1,-1));mini.addView(art,new LinearLayout.LayoutParams(dp(52),dp(52)));
   LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setPadding(dp(10),0,dp(8),0);nowTitle=label("Chọn bài để nghe",16,Color.WHITE);nowTitle.setTypeface(null,android.graphics.Typeface.BOLD);nowSubtitle=label("QuangTube · TV · Radio · Podcast",12,0xffa9adb7);info.addView(nowTitle);info.addView(nowSubtitle);mini.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-  mini.addView(action("|‹","Bài trước",()->QuangCarMediaService.skip(-1)),new LinearLayout.LayoutParams(dp(52),dp(56)));
+  mini.addView(action("|‹","Bài trước",()->skipTrack(-1)),new LinearLayout.LayoutParams(dp(52),dp(56)));
   playButton=action("▶","Phát hoặc tạm dừng",()->QuangCarMediaService.toggle());mini.addView(playButton,new LinearLayout.LayoutParams(dp(60),dp(56)));
-  mini.addView(action("›|","Bài tiếp theo",()->QuangCarMediaService.skip(1)),new LinearLayout.LayoutParams(dp(52),dp(56)));
+  mini.addView(action("›|","Bài tiếp theo",()->skipTrack(1)),new LinearLayout.LayoutParams(dp(52),dp(56)));
   mini.addView(action("■","Dừng phát",()->QuangCarMediaService.stopCurrent()),new LinearLayout.LayoutParams(dp(48),dp(56)));audioPanel.addView(mini,new LinearLayout.LayoutParams(-1,dp(72)));
  }
  private void createSeekControls() {
@@ -127,12 +127,12 @@ public final class QuangAutoActivity extends CarActivity {
   seekControls.addView(timeline,new LinearLayout.LayoutParams(-1,dp(44)));
 
   LinearLayout transport=new LinearLayout(this);
-  transport.addView(action("|‹","Bài trước",()->QuangCarMediaService.skip(-1)),new LinearLayout.LayoutParams(0,dp(48),1));
+  transport.addView(action("|‹","Bài trước",()->skipTrack(-1)),new LinearLayout.LayoutParams(0,dp(48),1));
   transport.addView(action("−15 s","Lùi 15 giây",()->QuangCarMediaService.seekBy(-15000)),new LinearLayout.LayoutParams(0,dp(48),1));
   transportPlay=action("▶","Phát hoặc tạm dừng",()->QuangCarMediaService.toggle());
   transport.addView(transportPlay,new LinearLayout.LayoutParams(0,dp(48),1));
   transport.addView(action("+15 s","Tiến 15 giây",()->QuangCarMediaService.seekBy(15000)),new LinearLayout.LayoutParams(0,dp(48),1));
-  transport.addView(action("›|","Bài tiếp theo",()->QuangCarMediaService.skip(1)),new LinearLayout.LayoutParams(0,dp(48),1));
+  transport.addView(action("›|","Bài tiếp theo",()->skipTrack(1)),new LinearLayout.LayoutParams(0,dp(48),1));
   seekControls.addView(transport,new LinearLayout.LayoutParams(-1,dp(48)));
   seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
    private String track="";
@@ -179,7 +179,7 @@ public final class QuangAutoActivity extends CarActivity {
  private void resumeVoice(){if(resumeVoice!=null){Runnable old=resumeVoice;resumeVoice=null;old.run();}}
  private void cancelVoice(){if(voice!=null)voice.cancel();if(voicePanel!=null)voicePanel.setVisibility(View.GONE);resumeVoice();}
  private void voiceResult(String raw,boolean complete){voicePanel.setVisibility(View.GONE);QuangVoiceQuery query=QuangVoiceQuery.parse(raw,voiceSource);
-  if(complete)switch(query.action){case "pause":resumeVoice=null;return;case "stop":resumeVoice=null;QuangCarMediaService.stopCurrent();return;case "resume":resumeVoice=null;QuangCarMediaService.playCurrentFromUi();return;case "next":resumeVoice=null;QuangCarMediaService.skip(1);return;case "previous":resumeVoice=null;QuangCarMediaService.skip(-1);return;default:break;}
+  if(complete)switch(query.action){case "pause":resumeVoice=null;return;case "stop":resumeVoice=null;QuangCarMediaService.stopCurrent();return;case "resume":resumeVoice=null;QuangCarMediaService.playCurrentFromUi();return;case "next":resumeVoice=null;skipTrack(1);return;case "previous":resumeVoice=null;skipTrack(-1);return;default:break;}
   if(query.query.isEmpty()){resumeVoice();return;}libraryOpen=true;libraryParent="search";libraryTitle.setText("Kết quả giọng nói");blocked.setText("Đang tìm “"+query.query+"”…");loading.setVisibility(View.VISIBLE);final int request=++libraryRequest;updateGate();
   QuangCarMediaService.search(this,query.query,query.source,items->{if(destroyed||request!=libraryRequest)return;displayAudioItems(items);if(complete&&query.action.equals("play")){for(android.media.browse.MediaBrowser.MediaItem item:items)if(item.isPlayable()){resumeVoice=null;QuangCarMediaService.selectChannel(this,item.getMediaId());return;}}resumeVoice();});
  }
@@ -227,6 +227,15 @@ public final class QuangAutoActivity extends CarActivity {
   if(!restored&&url!=null)browser.navigate(url);updateGate();
  }
 
+ private void skipTrack(int direction){
+  QuangCarMediaService.skip(direction,item->{
+   if(destroyed)return false;
+   String id=item.getMediaId();
+   if(allowed())return showVideoItem(id,String.valueOf(item.getDescription().getTitle()));
+   restoreVideo=id.startsWith("tube:")||id.startsWith("http://")||id.startsWith("https://");
+   return false;
+  });
+ }
  private boolean showVideoItem(String id,String title){if(!allowed())return false;if(id.startsWith("tube:")){activeTask="QuangTube";libraryOpen=false;if(browser==null||!browser.isTubePage())open(MAY+"tube");else updateGate();browser.openTube(id.substring(5),QuangAutoAudioBridge.resumePosition(this,id.substring(5)));return true;}if(id.startsWith("http://")||id.startsWith("https://")){activeTask="QuangTV";libraryOpen=false;open(MAY);browser.selectCarChannel(title);return true;}return false;}
  private static boolean currentHasVideo(){
   String id=QuangCarMediaService.currentMediaId();
