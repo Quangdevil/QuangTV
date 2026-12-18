@@ -8,7 +8,6 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
 
 public final class QuangDriveActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
@@ -17,16 +16,8 @@ public final class QuangDriveActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(24, 24, 24, 24);
         TextView explanation = new TextView(this);
-        explanation.setText("Mở Vietmap Live và đăng nhập trực tiếp trong ứng dụng Vietmap.");
+        explanation.setText("Tiếp tục bài đã nghe khi Android Auto kết nối.");
         body.addView(explanation);
-        Button vietmap = new Button(this);
-        vietmap.setText("Mở Vietmap Live");
-        vietmap.setOnClickListener(v -> {
-            Intent launch = getPackageManager().getLaunchIntentForPackage("vn.vietmap.live");
-            if (launch == null) Toast.makeText(this, "Chưa cài Vietmap Live", Toast.LENGTH_SHORT).show();
-            else startActivity(launch);
-        });
-        body.addView(vietmap);
         android.content.SharedPreferences prefs = getSharedPreferences("quangtv_car_resume", 0);
         Switch resume = new Switch(this);
         resume.setText("Khôi phục phát QuangTV khi nối Android Auto");

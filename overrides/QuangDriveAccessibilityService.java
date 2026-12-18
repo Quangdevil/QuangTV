@@ -7,7 +7,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.view.accessibility.AccessibilityEvent;
 
-/** Keeps the opt-in media resume preference without interacting with Vietmap. */
+/** Restores media only when enabled and Android Auto connects. */
 public final class QuangDriveAccessibilityService extends AccessibilityService {
     private AsyncQueryHandler connection;
     private boolean car;

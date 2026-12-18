@@ -30,7 +30,10 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
 
 /** Public YouTube extraction + Android MP4 muxing. No account cookies or extraction server. */
 object QuangYouTube {
@@ -172,13 +175,56 @@ object QuangYouTube {
             "thumbnail" to "https://i.ytimg.com/vi/$id/hqdefault.jpg",
         )
     }
+    private fun historyRows(prefs: android.content.SharedPreferences, key: String): List<JSONObject> {
+        val rows = try { JSONArray(prefs.getString(key, "[]")) } catch (_: Exception) { JSONArray() }
+        return (0 until rows.length()).mapNotNull(rows::optJSONObject)
+    }
+
+    private fun musicTerms(text: String): Set<String> =
+        Normalizer.normalize(text.lowercase(Locale.ROOT).replace('đ', 'd'), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length >= 2 && it !in setOf("nhac", "bai", "official", "video", "youtube", "quangtube") }
+            .toSet()
+
+    private fun recommendedSongs(c: Context): List<Map<String, Any>> {
+        val prefs = c.getSharedPreferences("quangtube_history", Context.MODE_PRIVATE)
+        val listens = historyRows(prefs, "videos")
+        val played = listens.map { it.optString("id") }.toSet()
+        val artistsById = vietnameseMusic.associate { it.getValue("url").toString().substringAfter("v=") to it.getValue("author") }
+        val searchTerms = historyRows(prefs, "searches").take(12).map { musicTerms(it.optString("query")) }
+        val listenTerms = listens.take(12).map {
+            musicTerms(it.optString("title") + " " + (artistsById[it.optString("id")] ?: ""))
+        }
+        val ordered = vietnameseMusic.sortedByDescending { song ->
+            val id = song.getValue("url").toString().substringAfter("v=")
+            val terms = musicTerms(song.getValue("author").toString() + " " + song.getValue("title"))
+            val searchMatch = searchTerms.withIndex().sumOf { (index, words) -> (12 - index) * words.intersect(terms).size }
+            val listenMatch = listenTerms.withIndex().sumOf { (index, words) -> (12 - index) * words.intersect(terms).size }
+            searchMatch + listenMatch - if (id in played) 1000 else 0
+        }
+        val unseen = ordered.filter { it.getValue("url").toString().substringAfter("v=") !in played }
+        return unseen.ifEmpty { ordered }
+    }
+
+    private fun rememberCatalogSearch(c: Context, query: String) {
+        if (query.isBlank() || query.contains("://")) return
+        val prefs = c.getSharedPreferences("quangtube_history", Context.MODE_PRIVATE)
+        val recent = historyRows(prefs, "searches").filterNot { it.optString("query").equals(query, ignoreCase = true) }
+        val next = JSONArray().put(JSONObject().put("query", query))
+        recent.take(99).forEach { next.put(it) }
+        prefs.edit().putString("searches", next.toString()).apply()
+    }
+
     fun catalog(c:Context, query:String, done:(List<Map<String,Any>>?,String?)->Unit) {
         if (query.isBlank()) {
-            main.post { done(vietnameseMusic, null) }
+            main.post { done(recommendedSongs(c), null) }
             return
         }
         warmUp(c)
-        val key=query.trim().take(300);val cached=catalogCache[key]
+        val key=query.trim().take(300)
+        rememberCatalogSearch(c, key)
+        val cached=catalogCache[key]
         if(cached!=null&&android.os.SystemClock.elapsedRealtime()-cached.first<120000){main.post{done(cached.second,null)};return}
         catalogWorker.execute {
             try {

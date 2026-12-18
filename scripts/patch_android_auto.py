@@ -79,15 +79,15 @@ def patch(app=APP):
         text=text.replace('</application>', '<activity android:name="app.tvviewer.player.QuangVoicePermissionActivity" android:exported="false" android:theme="@android:style/Theme.Material.Dialog.Alert"/><activity android:name="app.tvviewer.player.QuangVoicePlayActivity" android:exported="true" android:label="QuangTV" android:theme="@android:style/Theme.NoDisplay"><intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity></application>')
     manifest.write_text(text)
 
-    # Opt-in phone automation; the service can inspect only Vietmap Live.
+    # Opt-in playback restoration. No accessibility events are needed.
     text = manifest.read_text()
     if 'android:name="app.tvviewer.player.QuangDriveActivity"' not in text:
         text = text.replace('</application>', '''
         <activity android:name="app.tvviewer.player.QuangDriveActivity" android:exported="false"
-            android:label="Lên xe · Vietmap" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            android:label="Phát khi nối xe" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <service android:name="app.tvviewer.player.QuangDriveAccessibilityService"
             android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:label="QuangTV · Lên xe Vietmap">
+            android:label="QuangTV · Khôi phục phát">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/quang_drive_accessibility" />
         </service></application>''')
@@ -97,8 +97,7 @@ def patch(app=APP):
     (res / 'values').mkdir(parents=True, exist_ok=True)
     (res / 'values/quang_drive.xml').write_text('''<resources><string name="quang_drive_description">Theo dõi trạng thái Android Auto để khôi phục phát QuangTV nếu bạn bật tùy chọn này.</string></resources>''')
     (res / 'xml/quang_drive_accessibility.xml').write_text('''<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-        android:accessibilityEventTypes="typeWindowStateChanged"
-        android:packageNames="vn.vietmap.live" android:accessibilityFeedbackType="feedbackGeneric"
+        android:accessibilityFeedbackType="feedbackGeneric"
         android:notificationTimeout="150" android:canRetrieveWindowContent="false"
         android:description="@string/quang_drive_description" android:settingsActivity="app.tvviewer.player.QuangDriveActivity" />''')
 
@@ -143,8 +142,8 @@ def patch(app=APP):
             text = text.replace('<queries>', '<queries><package android:name="com.example.kinginstaller" />', 1)
         else:
             text = text.replace('</manifest>', '<queries><package android:name="com.example.kinginstaller" /></queries></manifest>')
-    if 'package android:name="vn.vietmap.live"' not in text:
-        text = text.replace('<queries>', '<queries><package android:name="vn.vietmap.live" /><provider android:authorities="androidx.car.app.connection" />', 1)
+    if 'android:authorities="androidx.car.app.connection"' not in text:
+        text = text.replace('<queries>', '<queries><provider android:authorities="androidx.car.app.connection" />', 1)
     ET.fromstring(text)
     manifest.write_text(text)
     assets = app / 'src/main/assets/may_gecko'

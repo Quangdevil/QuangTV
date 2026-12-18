@@ -153,7 +153,7 @@ public final class QuangAutoActivity extends CarActivity {
  }
  private void updateNowPlaying(){if(nowTitle==null)return;refreshSeekControls();String title=QuangCarMediaService.currentTitle();boolean playing=QuangCarMediaService.isPlaying();nowTitle.setText(title==null||title.trim().isEmpty()?"Chọn bài để nghe":title);nowSubtitle.setText(playing?"Đang phát âm thanh":"Sẵn sàng phát");playButton.setText(playing?"Ⅱ":"▶");String id=QuangCarMediaService.currentMediaId();if(!artworkId.equals(id)){artworkId=id;nowArt.setImageDrawable(null);QuangCarArtwork.load(nowArt,id.startsWith("tube:")?"https://i.ytimg.com/vi/"+id.substring(5)+"/hqdefault.jpg":"");}}
  private void libraryBack(){if(libraryParent.startsWith("aa:podcast:"))showAudioLibrary("aa:podcast");else if("aa:history".equals(libraryParent))showAudioLibrary("aa:tube");else if(!"root".equals(libraryParent))showAudioLibrary(null);else if(allowed()){libraryOpen=false;updateGate();}}
- private String groupTitle(){return "aa:tube".equals(libraryParent)?"QuangTube":"aa:history".equals(libraryParent)?"Đã nghe":"aa:tv".equals(libraryParent)?"Truyền hình":"aa:radio".equals(libraryParent)?"Radio":libraryParent.startsWith("aa:podcast")?"Podcast":"search".equals(libraryParent)?"Kết quả tìm kiếm":"Khám phá";}
+ private String groupTitle(){return "aa:tube".equals(libraryParent)?"QuangTube · Gợi ý cho bạn":"aa:history".equals(libraryParent)?"Đã nghe":"aa:tv".equals(libraryParent)?"Truyền hình":"aa:radio".equals(libraryParent)?"Radio":libraryParent.startsWith("aa:podcast")?"Podcast":"search".equals(libraryParent)?"Kết quả tìm kiếm":"Khám phá";}
  private void startSearch(){if(!allowed()&&("Trình duyệt".equals(activeTask)||"Private".equals(activeTask))){gateStatus.setText("AA đang hạn chế mục này; không gửi nội dung sang tìm kiếm âm thanh.");return;}cancelVoice();try{searching=true;getCarUiController().getStatusBarController().showAppHeader();getCarUiController().getSearchController().showSearchBox();getCarUiController().getSearchController().setSearchHint("Tìm bài, nghệ sĩ, kênh…");getCarUiController().getSearchController().startSearch("");}catch(RuntimeException error){blocked.setText("Dùng micro hoặc tìm kiếm của Android Auto.");}}
  private String voiceScope(){if(libraryOpen){if(libraryParent.equals("aa:history"))return "aa:tube";if(libraryParent.startsWith("aa:podcast"))return "aa:podcast";if(java.util.Arrays.asList("aa:tv","aa:tube","aa:radio").contains(libraryParent))return libraryParent;}return "QuangTube".equals(activeTask)?"aa:tube":"Radio".equals(activeTask)?"aa:radio":"Podcast".equals(activeTask)?"aa:podcast":"QuangTV".equals(activeTask)?"aa:tv":"";}
  private void startVoice(String source){voiceSource=source;if(source.isEmpty()){voicePanel.setVisibility(View.VISIBLE);voicePanel.bringToFront();voiceStatus.setText("Micro hỗ trợ QuangTube, TV, Radio và Podcast; không gửi tìm kiếm riêng tư.");return;}if(voicePanel.getVisibility()==View.VISIBLE){voice.cancel();voicePanel.setVisibility(View.GONE);}searching=false;suggestRequest++;libraryRequest++;getCarUiController().getSearchController().stopSearch();getCarUiController().getSearchController().hideSearchBox();getCarUiController().getStatusBarController().hideAppHeader();voiceSource=source;voicePanel.setVisibility(View.VISIBLE);voicePanel.bringToFront();if(resumeVoice==null)resumeVoice=QuangCarMediaService.pauseForVoice();voice.start();}
@@ -172,7 +172,6 @@ public final class QuangAutoActivity extends CarActivity {
  }
  private void showAudioLibrary(String parent){
   libraryOpen=true;libraryParent=parent==null?"root":parent;final int request=++libraryRequest;
-  if(browser!=null&&!allowed())QuangCarMediaService.enterAudioOnly(browser);
   libraryTitle.setText(groupTitle());java.util.List<android.media.browse.MediaBrowser.MediaItem> cached=libraryCache.get(libraryParent);if(cached!=null)displayAudioItems(cached);else{audioList.setAdapter(null);blocked.setText("Đang tải nội dung…");}loading.setVisibility(View.VISIBLE);updateGate();
   QuangCarMediaService.chooseChildren(this,parent,items->{if(!destroyed&&request==libraryRequest){if(!items.isEmpty())libraryCache.put(libraryParent,items);if(!items.isEmpty()||cached==null)displayAudioItems(items);else loading.setVisibility(View.INVISIBLE);}});
  }
@@ -221,11 +220,17 @@ public final class QuangAutoActivity extends CarActivity {
   if(!libraryOpen)blocked.setText("waiting-for-status".equals(gate)||"connecting".equals(gate)?"Đang chờ trạng thái đỗ · Có thể chọn nội dung âm thanh":"Chọn một danh mục để nghe");
   updateNowPlaying();
   audioPanel.setVisibility(allow&&!libraryOpen?View.GONE:View.VISIBLE);
-  if(browser!=null){if(allow&&!libraryOpen)QuangCarMediaService.resumeParkedTube(browser);else if(!allow)QuangCarMediaService.enterAudioOnly(browser);browser.setActive(allow&&!libraryOpen);browser.setVisibility(allow&&!libraryOpen?View.VISIBLE:View.INVISIBLE);}
+  if(browser!=null){
+   boolean showVideo=allow&&!libraryOpen;
+   browser.setVisibility(showVideo?View.VISIBLE:View.INVISIBLE);
+   browser.setActive(showVideo);
+   // Keep the existing audio source through a driving-state transition.
+   if(showVideo)QuangCarMediaService.resumeParkedTube(browser);
+  }
   if(allow&&!libraryOpen&&browser==null&&content!=null)open("QuangTube".equals(activeTask)?MAY+"tube":MAY);
  }
  @Override public void onResume(){super.onResume();handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.resume();handler.post(poll);}
- @Override public void onStop(){cancelVoice();if(browser!=null){QuangCarMediaService.enterAudioOnly(browser);browser.setActive(false);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
+ @Override public void onStop(){cancelVoice();if(browser!=null){browser.setActive(false);browser.setVisibility(View.INVISIBLE);}handler.removeCallbacks(poll);if(sensors!=null)sensors.monitor.stop();super.onStop();}
  @Override public void onBackPressed(){if(voicePanel!=null&&voicePanel.getVisibility()==View.VISIBLE){cancelVoice();return;}if(libraryOpen){libraryBack();return;}if(browser!=null&&browser.back())return;super.onBackPressed();}
  @Override public void onDestroy(){destroyed=true;if(voice!=null)voice.close();resumeVoice=null;searching=false;suggestRequest++;libraryRequest++;handler.removeCallbacksAndMessages(null);if(sensors!=null)sensors.monitor.stop();if(browser!=null&&!browser.retainForAudio())browser.close();browser=null;browserListener=null;super.onDestroy();}
 }
