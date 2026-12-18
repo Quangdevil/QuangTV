@@ -44,6 +44,7 @@ class AutoPatchTest(unittest.TestCase):
             self.assertEqual('android.permission.BIND_ACCESSIBILITY_SERVICE', drive.get(A + 'permission'))
             accessibility = ET.parse(app / 'src/main/res/xml/quang_drive_accessibility.xml').getroot()
             self.assertEqual('vn.vietmap.live', accessibility.get(A + 'packageNames'))
+            self.assertEqual('false', accessibility.get(A + 'canRetrieveWindowContent'))
             self.assertIsNone(accessibility.get(A + 'canPerformGestures'))
             self.assertIn('androidx.car.app.connection', manifest.read_text())
             audio = application.find("service[@" + A + "name='com.ryanheise.audioservice.AudioService']")

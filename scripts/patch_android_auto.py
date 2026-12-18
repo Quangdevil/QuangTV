@@ -95,12 +95,11 @@ def patch(app=APP):
     res = app / 'src/main/res'
     (res / 'xml').mkdir(parents=True, exist_ok=True)
     (res / 'values').mkdir(parents=True, exist_ok=True)
-    (res / 'values/quang_drive.xml').write_text('''<resources><string name="quang_drive_description">Tự bấm các nút đã học trong Vietmap Live khi kết nối xe. Chỉ đọc giao diện Vietmap, lưu thao tác trên máy; không lưu mật khẩu hoặc OTP. Bật và học thao tác khi xe đã đỗ.</string></resources>''')
+    (res / 'values/quang_drive.xml').write_text('''<resources><string name="quang_drive_description">Theo dõi trạng thái Android Auto để khôi phục phát QuangTV nếu bạn bật tùy chọn này.</string></resources>''')
     (res / 'xml/quang_drive_accessibility.xml').write_text('''<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-        android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewScrolled|typeNotificationStateChanged"
+        android:accessibilityEventTypes="typeWindowStateChanged"
         android:packageNames="vn.vietmap.live" android:accessibilityFeedbackType="feedbackGeneric"
-        android:notificationTimeout="150" android:canRetrieveWindowContent="true"
-        android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+        android:notificationTimeout="150" android:canRetrieveWindowContent="false"
         android:description="@string/quang_drive_description" android:settingsActivity="app.tvviewer.player.QuangDriveActivity" />''')
 
     # Current Gecko requires API 37.2 and AGP 9. Keep Flutter 3.44's supported
@@ -291,6 +290,10 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
         if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
         for(final source in renewed){try{await _audioPlayer.setUrl(source,headers:quangAutoPlaybackHeaders(selected));prepared=true;break;}catch(error){lastSourceError=error;}}
         if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
+      }
+      if (prepared && (selected.id.startsWith('tube:') || selected.id.startsWith('aa:episode:'))) {
+        final duration = _audioPlayer.duration;
+        if (duration != null && duration > Duration.zero) mediaItem.add(selected.copyWith(duration: duration));
       }
       if (!prepared) throw lastSourceError ?? StateError('Không có nguồn phát');
       final initial = extras?['positionMs'] ?? selected.extras?['resumeMs'];

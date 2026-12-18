@@ -16,7 +16,7 @@ public final class ParkedSensorMonitor {
   public Sample(int type,long timestamp,float[] floats,byte[] bytes){this.type=type;this.timestamp=timestamp;this.floats=floats;this.bytes=bytes;}
  }
  private final Backend backend; private final Listener listener;
- private boolean connected,known,restricted=true,moving,stopped=true;
+ private boolean connected,known,restricted=true,moving,stopped=true,polling;
  private final boolean[] registered=new boolean[2];
  private long nextPoll,lastStatus=-1,lastSpeed=-1;
  public ParkedSensorMonitor(Backend backend,Listener listener){this.backend=backend;this.listener=listener;}
@@ -29,7 +29,10 @@ public final class ParkedSensorMonitor {
   if(!connected){try{backend.connect();connected=true;listener.trace("connection","ready");}
    catch(Exception e){known=false;restricted=true;listener.trace("connection",e.getClass().getSimpleName());listener.changed();return;}}
   // A failure in optional speed setup must not skip status setup or erase its sample.
-  poll(11,0); if(connected)poll(2,1);listener.changed();
+  polling=true;
+  try { poll(11,0); if(connected)poll(2,1); }
+  finally { polling=false; }
+  listener.changed();
  }
  private void poll(int type,int index){
   try{
@@ -49,6 +52,6 @@ public final class ParkedSensorMonitor {
   if(timestamp>0){if(type==11)lastStatus=timestamp;else if(type==2)lastSpeed=timestamp;}
   if(type==11){known=bytes!=null&&bytes.length>0;int mask=known?bytes[0]&255:-1;restricted=!known||(mask&1)!=0||(mask&~31)!=0;listener.trace("status.mask",String.valueOf(mask));listener.trace("status",known?(restricted?"restricted":"clear"):"empty");}
   else if(type==2){moving=floats==null||floats.length==0||!Float.isFinite(floats[0])||Math.abs(floats[0])>.05f;listener.trace("speed",moving?"moving-or-invalid":"stationary");}
-  listener.changed();
+  if(!polling)listener.changed();
  }
 }

@@ -16,8 +16,7 @@ public final class QuangAutoDiagnostics {
             String prior = prefs.getString("trail", "");
             String trail = prior + "\n" + entry;
             if (trail.length() > 28000) trail = trail.substring(trail.length() - 28000);
-            // Persist before the process can terminate; startup events only.
-            prefs.edit().putString("trail", trail).commit();
+            prefs.edit().putString("trail", trail).apply();
         } catch (RuntimeException ignored) { Log.e("QuangAuto", "Could not save startup trail", ignored); }
     }
     private QuangAutoDiagnostics() {}

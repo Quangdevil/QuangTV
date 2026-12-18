@@ -837,7 +837,7 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
                   } : null,
                   onDoubleTapDown: (details) {
                     final width = MediaQuery.sizeOf(context).width;
-                    _seekRelative(details.localPosition.dx < width / 2 ? -10 : 10);
+                    _seekRelative(details.localPosition.dx < width / 2 ? -15 : 15);
                   },
                 ),
               ),
@@ -964,11 +964,11 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
                                     icon: const Icon(Icons.refresh),
                                     onPressed: _retry,
                                   ),
-                                  IconButton(
-                                    tooltip: 'Tua lùi 10 giây',
-                                    icon: const Icon(Icons.replay_10),
-                                    onPressed: () => _seekRelative(-10),
-                                  ),
+                                  if (canSeek)
+                                    TextButton(
+                                      onPressed: () => _seekRelative(-15),
+                                      child: const Text('−15 s'),
+                                    ),
                                   IconButton(
                                     tooltip: 'Phát / Tạm dừng',
                                     icon: Icon(
@@ -1000,11 +1000,11 @@ class QuangNativePlayerState extends State<QuangNativePlayer> with WidgetsBindin
                                       if (mounted) setState(() {});
                                     },
                                   ),
-                                  IconButton(
-                                    tooltip: 'Tua tới 10 giây',
-                                    icon: const Icon(Icons.forward_10),
-                                    onPressed: () => _seekRelative(10),
-                                  ),
+                                  if (canSeek)
+                                    TextButton(
+                                      onPressed: () => _seekRelative(15),
+                                      child: const Text('+15 s'),
+                                    ),
                                   if (sources.length > 1)
                                     IconButton(
                                       tooltip: 'Đổi nguồn',
