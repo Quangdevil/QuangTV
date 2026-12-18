@@ -346,18 +346,36 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
         else if(legacyController!=null){MediaMetadata data=legacyController.getMetadata();PlaybackState state=legacyController.getPlaybackState();if(data!=null&&state!=null){String id=data.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);if(id!=null&&id.startsWith("tube:")){long pos=state.getPosition();if(state.getState()==PlaybackState.STATE_PLAYING)pos+=(long)((SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed());QuangAutoAudioBridge.progress(this,id.substring(5),String.valueOf(data.getString(MediaMetadata.METADATA_KEY_TITLE)),pos);}}}
     }
     public static void disconnectCar(){
+        selectedQueue=Collections.emptyList();
         if(instance==null){stopWeb();return;}
         QuangCarMediaService service=instance;service.saveProgress();service.nativeRequest++;service.nativeLoading=false;service.nativeSelected=false;tubeStopped=true;
         stopWeb();service.withLegacy(()->service.legacyController.getTransportControls().stop());
         if(service.system!=null){service.system.setActive(false);service.system.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED,0,0).build());}
         service.stopForeground(STOP_FOREGROUND_REMOVE);service.foreground=false;service.stopSelf();
     }
+    private static List<MediaBrowser.MediaItem> selectedQueue = Collections.emptyList();
+
+    public static void setSelectedQueue(List<MediaBrowser.MediaItem> items) {
+        List<MediaBrowser.MediaItem> queue = new ArrayList<>();
+        for (MediaBrowser.MediaItem item : items) if (item.isPlayable()) queue.add(item);
+        selectedQueue = queue;
+    }
+
     public static void skip(int direction, java.util.function.Predicate<MediaBrowser.MediaItem> playVideo) {
         if (instance != null) instance.skipCurrent(direction, playVideo);
     }
     private static String channelName(String value){return String.valueOf(value).replaceAll("\\([^)]*\\)|\\[[^]]*\\]","").replaceAll("(?i)\\b(HD|SD|FHD|4K)\\b","").replaceAll("[^\\p{L}\\p{N}]","").toLowerCase(java.util.Locale.ROOT);}
     private void skipCurrent(int direction){ skipCurrent(direction, item -> false); }
     private void skipCurrent(int direction, java.util.function.Predicate<MediaBrowser.MediaItem> playVideo){
+        String current = currentMediaId();
+        for (int index=0; index<selectedQueue.size(); index++) {
+            if (!selectedQueue.get(index).getMediaId().equals(current)) continue;
+            if (selectedQueue.size()==1) break;
+            MediaBrowser.MediaItem item = selectedQueue.get(
+                    Math.floorMod(index + direction, selectedQueue.size()));
+            if (!playVideo.test(item)) nativePlay(item.getMediaId(), null);
+            return;
+        }
         if(!webMode&&legacyController!=null&&legacyController.getQueue()!=null&&legacyController.getQueue().size()>1){if(direction>0)legacyController.getTransportControls().skipToNext();else legacyController.getTransportControls().skipToPrevious();return;}
         String group=currentGroup();
         if("aa:podcast".equals(group)){
