@@ -122,7 +122,7 @@ public final class QuangAutoActivity extends CarActivity {
   timeline.addView(seekBar,new LinearLayout.LayoutParams(0,dp(44),1));
   seekTarget=label("",16,0xff8ae4d1);
   seekTarget.setGravity(Gravity.CENTER);
-  seekTarget.setVisibility(View.GONE);
+  seekTarget.setVisibility(View.INVISIBLE);
   timeline.addView(seekTarget,new LinearLayout.LayoutParams(dp(112),dp(44)));
   seekControls.addView(timeline,new LinearLayout.LayoutParams(-1,dp(44)));
 
@@ -142,12 +142,12 @@ public final class QuangAutoActivity extends CarActivity {
     long total=QuangCarMediaService.seekDuration();
     long destination=total*value/1000;
     seekTarget.setText("Tới "+formatTime(destination));
-    seekTarget.setVisibility(seeking?View.VISIBLE:View.GONE);
+    seekTarget.setVisibility(seeking?View.VISIBLE:View.INVISIBLE);
     if(!seeking)QuangCarMediaService.seekTo(destination);
    }
    public void onStopTrackingTouch(SeekBar bar){
     seeking=false;
-    seekTarget.setVisibility(View.GONE);
+    seekTarget.setVisibility(View.INVISIBLE);
     if(track.equals(QuangCarMediaService.currentMediaId()))QuangCarMediaService.seekTo(QuangCarMediaService.seekDuration()*bar.getProgress()/1000);
     refreshSeekControls();
    }

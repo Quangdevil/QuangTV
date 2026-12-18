@@ -359,7 +359,13 @@ if(webMode&&tubeBrowser!=null)controlTube("play",tubePosition);else if(webMode&&
     private void skipCurrent(int direction){ skipCurrent(direction, item -> false); }
     private void skipCurrent(int direction, java.util.function.Predicate<MediaBrowser.MediaItem> playVideo){
         if(!webMode&&legacyController!=null&&legacyController.getQueue()!=null&&legacyController.getQueue().size()>1){if(direction>0)legacyController.getTransportControls().skipToNext();else legacyController.getTransportControls().skipToPrevious();return;}
-        String group=(tubeBrowser!=null&&webMode)||(lastNativeId!=null&&lastNativeId.startsWith("tube:"))?"aa:tube":"aa:tv";
+        String group=currentGroup();
+        if("aa:podcast".equals(group)){
+            String[] id=currentMediaId().split(":",4);
+            if(id.length!=4)return;
+            group="aa:podcast:"+id[2];
+        }
+        if(group==null)return;
         final long request=++nativeRequest;
         chooseChildren(this,group,items->{if(instance!=QuangCarMediaService.this||request!=nativeRequest)return;ArrayList<MediaBrowser.MediaItem> rows=new ArrayList<>();for(MediaBrowser.MediaItem row:items)if(row.isPlayable())rows.add(row);if(rows.isEmpty())return;int index=-1;for(int i=0;i<rows.size();i++)if(rows.get(i).getMediaId().equals(webMode&&tubeBrowser!=null?"tube:"+tubeId:lastNativeId)||channelName(String.valueOf(rows.get(i).getDescription().getTitle())).equals(channelName(currentTitle())))index=i;if(index<0&&direction<0)index=0;MediaBrowser.MediaItem item=rows.get((index+direction+rows.size())%rows.size());if(!playVideo.test(item))nativePlay(item.getMediaId(),null);});
     }
