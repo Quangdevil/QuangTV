@@ -99,7 +99,7 @@ public final class QuangCarMediaService extends MediaBrowserService {
             if(!"https".equals(uri.getScheme())||!("www.youtube.com".equals(uri.getHost())||"www.youtube-nocookie.com".equals(uri.getHost())))return;
             String path=uri.getPath();if(path==null||!path.matches("/embed/[A-Za-z0-9_-]{11}"))return;
             String id=path.substring(7);if(tubeBrowser==browser&&id.equals(tubeId))return;
-            tubeBrowser=browser;tubeId=id;tubeTitle="QuangTube";tubeTyped=false;tubeStopped=false;tubePosition=0;tubePlaying=false;tubeHandoff=false;position=0;webPositionTime=SystemClock.elapsedRealtime();
+            tubeBrowser=browser;tubeId=id;seekPendingUntil=0;tubeTitle="QuangTube";tubeTyped=false;tubeStopped=false;tubePosition=0;tubePlaying=false;tubeHandoff=false;position=0;webPositionTime=SystemClock.elapsedRealtime();
             QuangAutoAudioBridge.record(context,id,tubeTitle);
         }catch(java.net.URISyntaxException ignored){}
     }
