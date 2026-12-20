@@ -297,6 +297,7 @@ AUDIO_BROWSER = '''  // QuangTV Auto media browser
       if (!prepared) throw lastSourceError ?? StateError('Không có nguồn phát');
       final initial = extras?['positionMs'] ?? selected.extras?['resumeMs'];
       if (initial is int && initial>0) await _audioPlayer.seek(Duration(milliseconds:initial));
+      if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;
       _isBackgroundActive = true;
       unawaited(_audioPlayer.play().catchError((Object error) async {
         if (request != _autoPlaybackGeneration || lifecycle != _playbackGeneration) return;

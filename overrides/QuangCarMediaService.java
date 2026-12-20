@@ -79,8 +79,8 @@ public final class QuangCarMediaService extends MediaBrowserService {
             if(!("tube:"+tubeId).equals(id))tubeHandoff=false;
             tubeStopped=false;nativeSelected=true;webMode=false;playing=false;lastNativeId=id;nativeLoading=true;
             long initial = extras != null && extras.containsKey("positionMs") ? extras.getLong("positionMs")
-                    : id.startsWith("tube:") ? QuangAutoAudioBridge.resumePosition(this,id.substring(5)) : 0;
-            rememberResume(this,id,initial);
+                    : id.startsWith("tube:") ? QuangAutoAudioBridge.resumePosition(QuangCarMediaService.this,id.substring(5)) : 0;
+            rememberResume(QuangCarMediaService.this,id,initial);
             system.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID,id).putString(MediaMetadata.METADATA_KEY_TITLE,String.valueOf(item.getDescription().getTitle())).build());
             system.setActive(true);system.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_STOP).setState(PlaybackState.STATE_BUFFERING,0,0).build());
             try{startForegroundService(new Intent(QuangCarMediaService.this,QuangCarMediaService.class));}catch(RuntimeException denied){nativeLoading=false;QuangAutoDiagnostics.record(QuangCarMediaService.this,"audio.prepare.denied",denied);}
