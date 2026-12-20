@@ -39,11 +39,18 @@ public final class QuangDriveAccessibilityService extends AccessibilityService {
 
     private void restoreCarMedia(){
         if(!getSharedPreferences("quangtv_car_resume",0).getBoolean("resume_on_connect",false))return;
-        String id=getSharedPreferences("quangtv_car_resume",0).getString("id","");
-        if(id.isEmpty())return;
+        if(getSharedPreferences("quangtv_car_resume",0).getString("id","").isEmpty())return;
         if(carMedia!=null||getSystemService(android.media.AudioManager.class).getMode()!=android.media.AudioManager.MODE_NORMAL)return;
         carMedia=new android.media.browse.MediaBrowser(this,new ComponentName(getPackageName(),"app.tvviewer.player.QuangCarMediaService"),new android.media.browse.MediaBrowser.ConnectionCallback(){
-            public void onConnected(){if(!car||carMedia==null)return;carController=new android.media.session.MediaController(QuangDriveAccessibilityService.this,carMedia.getSessionToken());carController.getTransportControls().playFromMediaId(id,null);}
+            public void onConnected(){if(!car||carMedia==null)return;carController=new android.media.session.MediaController(QuangDriveAccessibilityService.this,carMedia.getSessionToken());android.content.SharedPreferences prefs = getSharedPreferences("quangtv_car_resume",0);
+                String id = prefs.getString("id","");
+                if (id.isEmpty()) return;
+                android.os.Bundle extras = null;
+                if (id.startsWith("tube:") && prefs.contains("positionMs")) {
+                    extras = new android.os.Bundle();
+                    extras.putLong("positionMs",prefs.getLong("positionMs",0));
+                }
+                carController.getTransportControls().playFromMediaId(id,extras);}
             public void onConnectionFailed(){stopCarMedia();}
         },null);carMedia.connect();
     }
